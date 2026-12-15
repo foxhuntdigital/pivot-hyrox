@@ -6,7 +6,7 @@
  * visually so nothing is conveyed by feel alone.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, Modal, ScrollView, Keyboard } from 'react-native';
+import { View, Text, Pressable, Modal, ScrollView, Keyboard, Animated, Easing } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -174,6 +174,119 @@ function RestCue({ remaining, running, onUp }: {
   return null;
 }
 
+/**
+ * The player, stopped.
+ *
+ * A pause used to be a small tag at the top of a screen that otherwise looked
+ * exactly like one that was running — easy to miss from arm's length, and
+ * easy to leave on, so an athlete could run a whole repeat against a clock
+ * that was not counting it. This takes the screen over: the player dims back
+ * behind it, the frozen clocks are the only numbers left, and Resume is the
+ * largest thing on it, under the thumb.
+ *
+ * Tapping the dimmed area does nothing on purpose. A phone in a pocket or
+ * against a bottle gets brushed, and an accidental resume restarts the clock
+ * on someone who is still tying a shoe.
+ */
+function PausedOverlay({
+  elapsed, split, where, bottomInset, onResume, onEnd,
+}: {
+  elapsed: number; split: number; where: string; bottomInset: number;
+  onResume: () => void; onEnd: () => void;
+}) {
+  const fade = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.timing(fade, {
+      toValue: 1, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: true,
+    }).start();
+    // Slow enough to read as breathing, not as an alert.
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 0.35, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [fade, pulse]);
+
+  const bar = { width: 22, height: 76, backgroundColor: color.red };
+
+  return (
+    <Animated.View
+      accessibilityViewIsModal
+      style={{
+        position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+        opacity: fade,
+        // Heavy enough that the player behind reads as "behind", not as live.
+        backgroundColor: 'rgba(16,15,14,0.92)',
+      }}
+    >
+      {/* Swallows taps so nothing underneath can be pressed through it. */}
+      <Pressable accessible={false} style={{ flex: 1 }} onPress={() => {}}>
+        <View style={{
+          flex: 1, alignItems: 'center', justifyContent: 'center',
+          paddingHorizontal: space.gutter,
+        }}>
+          <Animated.View style={{ flexDirection: 'row', gap: 18, opacity: pulse }}>
+            <View style={bar} />
+            <View style={bar} />
+          </Animated.View>
+
+          <Text
+            accessibilityRole="header"
+            style={[t.stepQty, {
+              fontSize: 64, lineHeight: 72, color: color.onDark, marginTop: 28,
+            }]}
+          >
+            Paused
+          </Text>
+          <Text style={[t.meta, { fontSize: 14, color: color.muted3, marginTop: 4 }]}>
+            The clock is stopped
+          </Text>
+
+          <View style={{
+            flexDirection: 'row', marginTop: 36, alignSelf: 'stretch',
+            borderTopWidth: 1, borderBottomWidth: 1, borderColor: color.ruleDark,
+          }}>
+            <View style={{
+              flex: 1, alignItems: 'center', paddingVertical: 16,
+              borderRightWidth: 1, borderRightColor: color.ruleDark,
+            }}>
+              <Label tone="onDarkMuted" size="sm" style={{ letterSpacing: 1.26 }}>Split</Label>
+              <Text style={[t.h2, { fontSize: 28, color: color.onDark, marginTop: 4 }]}>
+                {mmss(split)}
+              </Text>
+            </View>
+            <View style={{ flex: 1, alignItems: 'center', paddingVertical: 16 }}>
+              <Label tone="onDarkMuted" size="sm" style={{ letterSpacing: 1.26 }}>Elapsed</Label>
+              <Text style={[t.h2, { fontSize: 28, color: color.onDark, marginTop: 4 }]}>
+                {mmss(elapsed)}
+              </Text>
+            </View>
+          </View>
+
+          <Text
+            numberOfLines={2}
+            style={[t.bodySm, { fontSize: 15, textAlign: 'center', color: color.onDarkSoft, marginTop: 16 }]}
+          >
+            {where}
+          </Text>
+        </View>
+
+        <View style={{ paddingHorizontal: space.gutter, paddingBottom: Math.max(bottomInset, 24) }}>
+          <ActionButton size="lg" label="Resume" onPress={onResume} />
+          <ActionButton
+            variant="outlineDark" arrow={null} label="End workout"
+            onPress={onEnd}
+            style={{ marginTop: 10, paddingVertical: 19 }}
+          />
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 export default function ActiveScreen() {
   // A workout screen that sleeps mid-interval is useless.
   useKeepAwake();
@@ -243,6 +356,14 @@ export default function ActiveScreen() {
   const restSeconds = step.rest && step.duration_seconds ? step.duration_seconds : null;
   const restRemaining = restSeconds != null ? Math.max(0, restSeconds - splitSeconds) : null;
   const upNext = !isLast ? steps[index + 1] : null;
+
+  const togglePause = () => {
+    // Heavier going in than the old selection tick: stopping the clock is a
+    // state change the athlete should feel, not a toggle they brushed.
+    if (isPaused) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    else Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    dispatch({ type: 'toggle_pause' });
+  };
 
   const complete = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -371,16 +492,6 @@ export default function ActiveScreen() {
             </Text>
           </View>
         </Pressable>
-
-        {isPaused && (
-          <View style={{ alignItems: 'center', paddingTop: 14 }}>
-            <View style={{ backgroundColor: color.onDark, paddingVertical: 8, paddingHorizontal: 14 }}>
-              <Text style={[t.labelSm, { fontSize: 11, letterSpacing: 1.54, color: color.ink }]}>
-                Paused
-              </Text>
-            </View>
-          </View>
-        )}
 
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.gutter }}>
           <Text style={[t.eyebrow, { color: color.salmon }]}>{step.kind}</Text>
@@ -546,11 +657,8 @@ export default function ActiveScreen() {
           ) : null}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
             <ActionButton
-              variant="outlineDark" arrow={null} label={isPaused ? 'Resume' : 'Pause'}
-              onPress={() => {
-                Haptics.selectionAsync();
-                dispatch({ type: 'toggle_pause' });
-              }}
+              variant="outlineDark" arrow={null} label="Pause"
+              onPress={togglePause}
               style={{ flex: 1, paddingVertical: 19 }}
             />
             <ActionButton
@@ -561,6 +669,17 @@ export default function ActiveScreen() {
           </View>
         </View>
       </Pressable>
+
+      {isPaused ? (
+        <PausedOverlay
+          elapsed={state.elapsed_seconds}
+          split={splitSeconds}
+          where={`${step.phase} · ${step.qty} ${step.label}`}
+          bottomInset={insets.bottom}
+          onResume={togglePause}
+          onEnd={() => setEndPrompt(true)}
+        />
+      ) : null}
 
       {/* Over the player rather than instead of it, so Go reveals a screen
           that is already laid out. The clock underneath is held at 0:00 by the
