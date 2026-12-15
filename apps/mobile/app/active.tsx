@@ -148,6 +148,32 @@ function CountIn({ firstUp, onDone }: { firstUp: string; onDone: () => void }) {
   );
 }
 
+/**
+ * Ends a rest when its time is up, with a tick on each of the last three
+ * seconds so the athlete can be looking at the floor and still know.
+ *
+ * A component rather than a hook in the screen because the screen returns
+ * early before its steps exist, and an effect after that return would change
+ * the hook order. Keyed by step index, so each rest fires at most once.
+ */
+function RestCue({ remaining, running, onUp }: {
+  remaining: number; running: boolean; onUp: () => void;
+}) {
+  const fired = useRef(false);
+  const onUpRef = useRef(onUp);
+  onUpRef.current = onUp;
+  useEffect(() => {
+    if (!running || fired.current) return;
+    if (remaining <= 0) {
+      fired.current = true;
+      onUpRef.current();
+    } else if (remaining <= 3) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  }, [remaining, running]);
+  return null;
+}
+
 export default function ActiveScreen() {
   // A workout screen that sleeps mid-interval is useless.
   useKeepAwake();
@@ -207,6 +233,16 @@ export default function ActiveScreen() {
   })();
 
   const entry = state.entries[index] ?? {};
+
+  /**
+   * A timed rest counts DOWN and ends itself. It used to show its length as a
+   * fixed number above a clock counting up, and wait for a tap — so the rest
+   * was over whenever the athlete happened to look, and the next repeat started
+   * from wherever they were standing. Moving time, so a pause holds it too.
+   */
+  const restSeconds = step.rest && step.duration_seconds ? step.duration_seconds : null;
+  const restRemaining = restSeconds != null ? Math.max(0, restSeconds - splitSeconds) : null;
+  const upNext = !isLast ? steps[index + 1] : null;
 
   const complete = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -348,10 +384,34 @@ export default function ActiveScreen() {
 
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.gutter }}>
           <Text style={[t.eyebrow, { color: color.salmon }]}>{step.kind}</Text>
-          <Text style={[t.stepQty, numeralTrim.stepQty, { color: color.onDark, marginTop: 1 }]}>
-            {step.qty}
+          <Text
+            accessibilityLabel={restRemaining != null ? `Rest, ${mmss(restRemaining)} left` : undefined}
+            style={[t.stepQty, numeralTrim.stepQty, {
+              color: restRemaining != null && restRemaining <= 3 ? color.salmon : color.onDark,
+              marginTop: 1,
+            }]}
+          >
+            {restRemaining != null ? mmss(restRemaining) : step.qty}
           </Text>
           <Text style={[t.h2, { fontSize: 26, color: color.onDarkSoft }]}>{step.label}</Text>
+
+          {/* The transition: what the rest is resting FOR. Without it the
+              athlete spends the end of every rest opening the session list to
+              find out whether they are running or skiing next. */}
+          {step.rest && upNext ? (
+            <View style={{
+              marginTop: 14, paddingTop: 12,
+              borderTopWidth: 1, borderTopColor: color.ruleDark,
+            }}>
+              <Label tone="onDarkMuted" size="sm" style={{ letterSpacing: 1.26 }}>Up next</Label>
+              <Text style={[t.h2, { fontSize: 22, color: color.onDark, marginTop: 2 }]}>
+                {upNext.qty} · {upNext.label}
+              </Text>
+              <Text style={[t.meta, { fontSize: 13, color: color.muted3, marginTop: 2 }]}>
+                {upNext.phase}
+              </Text>
+            </View>
+          ) : null}
 
           {/* Only on a working set, and never on rest. Placed directly under the
               movement because during a set it is the thing the athlete came here
@@ -473,9 +533,17 @@ export default function ActiveScreen() {
         <View style={{ paddingHorizontal: space.gutter, paddingBottom: Math.max(insets.bottom, 24) }}>
           <ActionButton
             size="lg"
-            label={isLast ? 'Finish' : 'Next'}
+            label={isLast ? 'Finish' : step.rest ? 'Skip rest' : 'Next'}
             onPress={complete}
           />
+          {restRemaining != null ? (
+            <RestCue
+              key={index}
+              remaining={restRemaining}
+              running={state.status === 'active_block' && !state.counting_in}
+              onUp={complete}
+            />
+          ) : null}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
             <ActionButton
               variant="outlineDark" arrow={null} label={isPaused ? 'Resume' : 'Pause'}

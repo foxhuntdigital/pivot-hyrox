@@ -210,6 +210,81 @@ export function blockLabel(block: WorkoutBlock): string {
  */
 export type NameLookup = (exerciseId: string) => string | undefined;
 
+/* ── Default recovery between rounds ──────────────────────────────────────────
+ *
+ * Most round blocks in the library author no `rest_seconds` (100 of 165), and
+ * the player used to read that as "no rest": the last tap on 1 km repeat one
+ * was the first second of repeat two, with nothing in between saying stop,
+ * breathe, here is what is next. For an interval session that is a different
+ * workout from the one written — four 1 km repeats run back to back is a 4 km
+ * tempo.
+ *
+ * So a block that is plainly meant to be repeated with recovery gets a
+ * suggested rest, and the rest step says it was suggested rather than
+ * prescribed. It is always skippable. Authored rest always wins, and blocks
+ * whose structure already IS the recovery get none:
+ *   - EMOMs and on-the-minute work, where the remainder of the minute is rest;
+ *   - for-time pieces, where the clock running through the rounds is the point;
+ *   - blocks that carry their own recovery leg (a walk, or the same movement
+ *     twice, as in a 3 min / 2 min run pair);
+ *   - strength sets, which carry their own per-set rest.
+ */
+
+/** Monostructural engines: the work is time on a machine or the road. */
+const ENGINE_IDS = new Set(['ex_run', 'ex_skierg', 'ex_rowerg', 'ex_spin_bike']);
+/** Movements that are themselves the easy leg of a work/recovery pair. */
+const RECOVERY_LEG_IDS = new Set(['ex_incline_walk', 'ex_walk', 'ex_mobility_flow', 'ex_breathing_core_reset']);
+
+const NO_REST_STRUCTURE = /\bemom\b|every minute|per minute|on the minute|total time|for time|as needed|amrap/i;
+
+/** A rough working time for one effort, in seconds, for scaling its rest. */
+function workSecondsOf(be: WorkoutBlock['exercises'][number]): number {
+  const { seconds } = formatQuantity(be.prescription_type, be.quantity, be.quantity_unit);
+  if (seconds != null) return seconds;
+  if (be.prescription_type === 'distance') {
+    const unit = String(be.quantity_unit).toLowerCase();
+    const metres = unit === 'km' ? be.quantity * 1000 : unit === 'm' ? be.quantity : null;
+    if (metres != null) {
+      // Middling-athlete paces: ~5:30/km on foot, ~2:00/500 m on an erg.
+      if (be.exercise_id === 'ex_run') return metres * 0.33;
+      if (ENGINE_IDS.has(be.exercise_id)) return metres * 0.24;
+    }
+  }
+  if (be.prescription_type === 'duration' && String(be.quantity_unit).startsWith('min')) {
+    return be.quantity * 60;
+  }
+  return 45;
+}
+
+/**
+ * The rest to put between rounds of a block that authored none, or null when
+ * the block's own structure says there should be none.
+ *
+ * Exported for the tests: this is a coaching decision made in code, and the
+ * cases it declines are as much the rule as the cases it fills.
+ */
+export function suggestedRoundRest(block: WorkoutBlock): number | null {
+  if ((block.rounds ?? 1) <= 1) return null;
+  if (block.rest_seconds) return null;
+  if (NO_REST_STRUCTURE.test(`${block.title ?? ''} ${block.instructions ?? ''}`)) return null;
+  const ex = block.exercises;
+  if (!ex.length) return null;
+  if (ex.some(e => e.sets != null && e.sets > 0)) return null;
+  if (ex.some(e => RECOVERY_LEG_IDS.has(e.exercise_id))) return null;
+  if (new Set(ex.map(e => e.exercise_id)).size < ex.length) return null;
+  if (ex.some(e => /recover|easy/i.test(e.intensity_note ?? ''))) return null;
+
+  // Interval repeats on one engine: rest about half the work, which is what
+  // keeps 1 km repeats repeatable rather than a slow fade. Floored so a short
+  // stride still gets a walk back; capped so a long tempo does not go cold.
+  if (ex.every(e => ENGINE_IDS.has(e.exercise_id))) {
+    const work = ex.reduce((a, e) => a + workSecondsOf(e), 0);
+    return Math.min(120, Math.max(45, Math.round((work * 0.5) / 15) * 15));
+  }
+  // A circuit of stations: enough to reset and walk to the first one again.
+  return 60;
+}
+
 export function buildSteps(rec: Recommendation, nameOf: NameLookup = () => undefined): Step[] {
   const steps: Step[] = [];
   const intensity = rec.template.intensity_target ?? 'RPE 6';
@@ -217,6 +292,7 @@ export function buildSteps(rec: Recommendation, nameOf: NameLookup = () => undef
   for (const [blockOrder, block] of rec.blocks.entries()) {
     const rounds = block.rounds ?? 1;
     const kind = blockLabel(block);
+    const roundRest = block.rest_seconds || suggestedRoundRest(block);
 
     for (let r = 1; r <= rounds; r++) {
       for (const be of block.exercises) {
@@ -335,21 +411,24 @@ export function buildSteps(rec: Recommendation, nameOf: NameLookup = () => undef
           });
         }
       }
-      if (block.rest_seconds && r < rounds) {
+      if (roundRest && r < rounds) {
         steps.push({
           kind: 'Rest',
-          qty: `0:${String(block.rest_seconds).padStart(2, '0')}`,
+          // `mmssOf`, not '0:' + seconds: that rendered a 90 s rest as "0:90".
+          qty: mmssOf(roundRest),
           label: 'Recover',
           targetKey: 'Target RPE',
           target: '2',
-          note: 'Keep moving if it feels better than standing still.',
+          note: block.rest_seconds
+            ? 'Keep moving if it feels better than standing still.'
+            : 'Suggested recovery. Skip it whenever you are ready.',
           phase: `ROUND ${r} / ${rounds}`,
           exercise_id: '',
-          duration_seconds: block.rest_seconds,
+          duration_seconds: roundRest,
           block_order: blockOrder,
           round: r,
           prescription_type: 'duration',
-          quantity: block.rest_seconds,
+          quantity: roundRest,
           quantity_unit: 'seconds',
           rest: true,
         });
