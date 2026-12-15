@@ -23,6 +23,12 @@ actually ran, and the Progress tab shows whether they are on track.
 - **Finish time**, entered as h:mm:ss.
 - **Run leg pace**, shown as min:ss /km with the mph equivalent beside it. When
   left blank, it is suggested from the finish time.
+- **Note** under run leg pace, in plain text: "Race runs come straight after a
+  station, so they're slower than fresh runs. Your training targets aim
+  15 s/km faster than your race pace to allow for that. For a 5:00 /km race
+  goal, that's 4:45 /km (7.9 mph) fresh."
+  The numbers update from the athlete's own goal and speed unit. The 7.85 mph is
+  shown rounded to 0.1 mph, the same rounding as on-screen targets.
 - **Split preview** (read-only): runs + stations + Roxzone. Example: 1:15:00 is
   40:00 runs + about 29:00 stations + about 6:00 Roxzone.
 - **Adjust split**, collapsed by default: station and Roxzone estimates the
@@ -84,9 +90,10 @@ past the goal.**
   (same distance band and an RPE within 1, over 28 days) from
   `_shared/comparable.ts`. It needs at least 3 sessions.
 - `G_race`: the goal run leg pace, e.g. 300 s/km.
-- `G_rep`: the fresh repeat pace the goal requires, `G_race − offset`. The
-  offset defaults to 15 s/km, because race legs are run after stations. For a
-  5:00 goal that gives 4:45 /km, about 7.85 mph.
+- `G_rep`: the fresh repeat pace the goal requires, `G_race − 15 s/km`. The
+  15 s/km allows for race legs being run tired, straight after a station. It is
+  the same for every athlete and cannot be changed. For a 5:00 goal that gives
+  4:45 /km, about 7.85 mph.
 - `W`: the weeks left before the race.
 
 **Weekly step**
@@ -175,7 +182,7 @@ projection is shown only on the Progress card.
 A separate bug to fix along the way: in `src/state/actuals.ts`, `meters()`
 checks for `m` before `mi`, so a distance in miles is stored as metres.
 
-## Open questions
+## Decided
 
-1. Should the default compromise offset (15 s/km) be adjustable per athlete,
-   e.g. learned from simulations once they exist?
+- Run-pace goals can exist without a race.
+- The 15 s/km tired-legs allowance is fixed for every athlete and explained in a note in Your goal.
