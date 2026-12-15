@@ -39,7 +39,9 @@ Goals are stored on `public.races`, because a goal belongs to the race it is for
 - `goal_run_pace_seconds_per_km int`
 - `goal_split jsonb` (optional overrides for station and Roxzone time)
 
-Blocks with no race can only hold a run-pace goal (open question 1).
+Training blocks with no race can still hold a **run-pace goal** (no finish time,
+since there is no race). It is stored with the program, and its deadline `W`
+is the end of the block.
 
 ## 2. Logging treadmill speed in the workout
 
@@ -175,6 +177,5 @@ checks for `m` before `mi`, so a distance in miles is stored as metres.
 
 ## Open questions
 
-1. Can no-race training blocks hold a run-pace goal?
-2. Should the default compromise offset (15 s/km) be adjustable per athlete,
+1. Should the default compromise offset (15 s/km) be adjustable per athlete,
    e.g. learned from simulations once they exist?
