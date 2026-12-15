@@ -383,3 +383,43 @@ select 'week not credited by the failed finish (want 1): ' || completed_exposure
   from public.stimulus_requirements
   where weekly_cycle_id = 'bbbbbbbb-0000-0000-0000-000000000003';
 SQL
+
+echo
+echo "=== treadmill speed (0028) ==="
+# Three runs in one finish: a treadmill rep in mph, one in km/h, and an outdoor
+# rep with no speed. The pace must come from the belt where there is one and
+# stay null where there is not, and a speed no treadmill runs must be dropped
+# rather than fail the finish.
+psql -X -A -t -v ON_ERROR_STOP=1 -d "$DB" <<'SQL'
+\set QUIET on
+insert into public.workout_sessions
+  (id, user_id, template_id, variant_code, snapshot_json, status, started_at)
+  select 'bbbbbbbb-0000-0000-0000-000000000007', id,
+         (select id from content.workout_templates limit 1), 'green',
+         '{}'::jsonb, 'active', now()
+    from public.users where email = 'finisher@example.com';
+insert into public.session_blocks (session_id, block_order, block_type, prescribed_json)
+  values ('bbbbbbbb-0000-0000-0000-000000000007', 0, 'run', '{}'::jsonb);
+\set QUIET off
+
+select 'finish with speeds: ' || (public.complete_workout_tx(
+  'bbbbbbbb-0000-0000-0000-000000000007', 1, 7, null, false, '[]'::jsonb, '[]'::jsonb,
+  '[{"block_order":0,"exercise_id":"ex_run","duration_seconds":350,"distance_meters":1000,"treadmill_speed":6.5,"speed_unit":"mph","surface":"treadmill","target_pace_seconds_per_km":330,"source":"manual"},
+    {"block_order":0,"exercise_id":"ex_run","duration_seconds":350,"distance_meters":1000,"treadmill_speed":12,"speed_unit":"kmh","surface":"treadmill","source":"manual"},
+    {"block_order":0,"exercise_id":"ex_run","duration_seconds":290,"distance_meters":1000,"surface":"outdoor"},
+    {"block_order":0,"exercise_id":"ex_run","duration_seconds":290,"distance_meters":1000,"treadmill_speed":65,"speed_unit":"mph","surface":"treadmill"}]'::jsonb,
+  null, null, null)->>'status');
+select 'paces (want 344 / 300 / none / none): ' || string_agg(coalesce(round(pace_seconds_per_km)::text, 'none'), ' / ' order by ord)
+  from (select l.*, row_number() over () as ord from public.cardio_logs l
+          join public.session_blocks b on b.id = l.session_block_id
+         where b.session_id = 'bbbbbbbb-0000-0000-0000-000000000007') x;
+select 'implausible speed dropped (want 0 kept): ' || count(*)
+  from public.cardio_logs l join public.session_blocks b on b.id = l.session_block_id
+ where b.session_id = 'bbbbbbbb-0000-0000-0000-000000000007' and treadmill_speed > 20 and speed_unit = 'mph';
+select 'target recorded (want 330): ' || max(target_pace_seconds_per_km)
+  from public.cardio_logs l join public.session_blocks b on b.id = l.session_block_id
+ where b.session_id = 'bbbbbbbb-0000-0000-0000-000000000007';
+select 'profile speed unit default (want mph): ' || column_default
+  from information_schema.columns
+ where table_name = 'athlete_profiles' and column_name = 'speed_unit';
+SQL

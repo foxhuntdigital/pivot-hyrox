@@ -21,6 +21,8 @@ import { mmss } from '@/lib/format';
 import { buildSplits, splitTotals, fastestAndSlowest } from '@/state/splits';
 import { recordsIn } from '@/state/records';
 import { LOW_SLEEP_HOURS } from '@/lib/format';
+import { SPEED_UNIT_LABEL } from '@/lib/speed';
+import { surfaceAt, type SetEntry } from '@/state/actuals';
 
 const RPE_CHOICES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
@@ -35,30 +37,40 @@ function rpeWord(rpe: number): string {
  * nothing, which is why the value is null rather than 0 when cleared.
  */
 function CorrectionField({
-  label, value, suffix, placeholder, accessibilityLabel, onChange,
+  label, value, suffix, placeholder, accessibilityLabel, onChange, decimal,
 }: {
   label: string;
+  /** Offers a decimal point on the keypad. */
+  decimal?: boolean;
   value: number | null | undefined;
   suffix: string;
   placeholder?: string;
   accessibilityLabel: string;
   onChange: (v: number | null) => void;
 }) {
+  // Kept as text while typing: round-tripping through Number turns "6." into
+  // 6, and the next keystroke into 65. Speeds nearly always have a decimal.
+  const [text, setText] = React.useState(value == null ? '' : String(value));
+  React.useEffect(() => {
+    if (value == null) { if (Number.isFinite(Number(text)) && text !== '') setText(''); return; }
+    if (Number(text) !== value) setText(String(value));
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={{ flex: 1 }}>
       <Label size="sm">{label}</Label>
       <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
         <TextInput
           accessibilityLabel={accessibilityLabel}
-          value={value == null ? '' : String(value)}
+          value={text}
           placeholder={placeholder ?? '—'}
           placeholderTextColor={color.muted2}
-          keyboardType="numeric"
+          keyboardType={decimal ? 'decimal-pad' : 'numeric'}
           returnKeyType="done"
           selectTextOnFocus
-          onChangeText={text => {
-            const cleaned = text.replace(/[^0-9.]/g, '');
-            if (cleaned === '') return onChange(null);
+          onChangeText={raw => {
+            const cleaned = raw.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+            setText(cleaned);
+            if (cleaned === '' || cleaned === '.') return onChange(null);
             const n = Number(cleaned);
             onChange(Number.isFinite(n) ? n : null);
           }}
@@ -515,8 +527,12 @@ export default function DoneScreen() {
             {correctable.map(({ step, i }) => {
               const entry = state.entries[i] ?? {};
               const measured = state.step_seconds[i] ?? 0;
-              const patch = (p: { distance_meters?: number | null; seconds?: number | null }) =>
+              const patch = (p: SetEntry) =>
                 dispatch({ type: 'set_entry', step: i, entry: p });
+              // A speed is asked only where there was a belt to read it from.
+              const onBelt = !!step.runs
+                && surfaceAt(steps, state.entries, i, state.profile.run_surface) !== 'outdoor';
+              const unit = entry.speed_unit ?? state.profile.speed_unit;
               return (
                 <View
                   key={i}
@@ -547,6 +563,16 @@ export default function DoneScreen() {
                       placeholder={String(measured || '')}
                       onChange={v => patch({ seconds: v })}
                     />
+                    {onBelt ? (
+                      <CorrectionField
+                        label="Speed"
+                        suffix={SPEED_UNIT_LABEL[unit]}
+                        decimal
+                        accessibilityLabel={`Treadmill speed for ${step.label}, in ${SPEED_UNIT_LABEL[unit]}`}
+                        value={entry.speed}
+                        onChange={v => patch({ speed: v, speed_unit: unit })}
+                      />
+                    ) : null}
                   </View>
                 </View>
               );

@@ -43,6 +43,7 @@ import { useEquipmentCatalogue } from '@/state/equipmentCatalogue';
 import { LegalLinks } from '@/components/LegalLinks';
 import { SubscriptionPanel } from '@/components/SubscriptionPanel';
 import { track } from '@/lib/analytics';
+import { SPEED_UNIT_LABEL, type SpeedUnit } from '@/lib/speed';
 
 export const PAGES = ['equipment', 'length', 'week', 'running', 'fitness', 'enjoy', 'needs-work', 'health', 'name', 'account', 'goal', 'subscription'] as const;
 export type Page = (typeof PAGES)[number];
@@ -228,6 +229,7 @@ function RunningPage() {
           })}
         </View>
         <Note>For a day when running is off, use Adapt on Today instead. This sets every week.</Note>
+        <SpeedUnitSection />
         {error ? <Text style={[t.bodySm, { color: color.redDeep, marginHorizontal: space.gutter, marginTop: 14 }]}>{error}</Text> : null}
       </ScrollView>
       <DraftSaveBar
@@ -243,6 +245,46 @@ function RunningPage() {
     </>
   );
 }
+
+/**
+ * The unit the treadmill speed field asks in.
+ *
+ * On the Running page because that is where an athlete looks for anything about
+ * their runs, but saved on tap, not with the draft above it: a unit changes how
+ * a number is asked for, not which sessions the week holds, so it has nothing
+ * to rebuild and no reason to wait for the confirm bar.
+ */
+function SpeedUnitSection() {
+  const { state, dispatch, commitProfile } = useApp();
+  const unit = state.profile.speed_unit;
+  const choose = (speed_unit: SpeedUnit) => {
+    if (speed_unit === unit) return;
+    dispatch({ type: 'hydrate_profile', profile: { ...state.profile, speed_unit } });
+    commitProfile({ speed_unit });
+  };
+  return (
+    <View style={{ marginTop: 26 }}>
+      <View style={{ height: 1, backgroundColor: color.rule, marginHorizontal: space.gutter }} />
+      <View style={{ paddingHorizontal: space.gutter, paddingTop: 18, gap: 6 }}>
+        <Label tone="ink">Treadmill speed</Label>
+        <Text style={[t.bodySm, { fontSize: 13, color: color.muted2 }]}>
+          The unit your treadmill shows. Saved as you tap.
+        </Text>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: space.gutter, marginTop: 12 }}>
+        {SPEED_UNITS.map(u => (
+          <Chip key={u} flex label={SPEED_UNIT_LABEL[u]} active={unit === u}
+            onPress={() => choose(u)} style={{ paddingVertical: 12 }} />
+        ))}
+      </View>
+      <Note>
+        Each run in a workout has its own speed field, and it's optional. Leave it blank when you run outdoors.
+      </Note>
+    </View>
+  );
+}
+
+const SPEED_UNITS: SpeedUnit[] = ['mph', 'kmh'];
 
 /* ── fitness and experience (draft) ────────────────────────────────────── */
 

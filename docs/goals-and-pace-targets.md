@@ -1,6 +1,6 @@
 # Goals, pace targets and treadmill speed
 
-Status: agreed design, not yet built.
+Status: step 1 (treadmill speed logging) built. Steps 2 to 5 not yet built.
 
 An athlete sets a race goal (e.g. finish under 1:15:00, every 1 km run leg under
 5:00). Each running rep in a workout shows a target speed that moves from the
