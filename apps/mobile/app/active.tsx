@@ -5,7 +5,7 @@
  * 16sp body text, the screen stays awake, and every haptic is duplicated
  * visually so nothing is conveyed by feel alone.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, Modal, ScrollView, Keyboard } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -49,6 +49,103 @@ function suggestionLine(s: ExerciseGuidance['suggestion']): string | null {
   // A hold, a density track, or no rule: the reason line below says why, and a
   // repeated number here would read as a change when nothing changed.
   return null;
+}
+
+/**
+ * Seconds between tapping Start and the clock running.
+ *
+ * Enough to put the phone down and get onto the first station; not so long
+ * that it reads as the app being slow to start.
+ */
+const COUNT_IN_SECONDS = 5;
+/** How long "Go" holds before the player underneath takes over. */
+const GO_HOLD_MS = 700;
+
+/**
+ * The count-in that sits over the player between Start and the first split.
+ *
+ * Driven by wall-clock time rather than by counting interval callbacks, so a
+ * late or dropped callback shortens nothing and lengthens nothing. Every number
+ * gets a haptic and Go gets a heavier one — and, per §18, the number on screen
+ * is always the same thing the haptic is saying.
+ *
+ * Tapping anywhere starts at once, for the athlete who is already in position.
+ */
+function CountIn({ firstUp, onDone }: { firstUp: string; onDone: () => void }) {
+  const startedAt = useRef(Date.now());
+  const [remaining, setRemaining] = useState(COUNT_IN_SECONDS);
+  const finished = useRef(false);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+
+  const finish = () => {
+    if (finished.current) return;
+    finished.current = true;
+    onDoneRef.current();
+  };
+
+  useEffect(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const id = setInterval(() => {
+      const elapsedMs = Date.now() - startedAt.current;
+      if (elapsedMs >= COUNT_IN_SECONDS * 1000 + GO_HOLD_MS) {
+        clearInterval(id);
+        finish();
+        return;
+      }
+      const next = Math.max(0, COUNT_IN_SECONDS - Math.floor(elapsedMs / 1000));
+      setRemaining(prev => {
+        if (prev !== next) {
+          if (next === 0) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        }
+        return next;
+      });
+    }, 100);
+    return () => clearInterval(id);
+    // Runs once: the count-in is started by mounting and ended by unmounting.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const isGo = remaining === 0;
+
+  return (
+    <Pressable
+      onPress={finish}
+      accessibilityRole="button"
+      accessibilityLabel={isGo ? 'Go' : `Starting in ${remaining}. Tap to start now.`}
+      accessibilityLiveRegion="assertive"
+      style={{
+        position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+        backgroundColor: isGo ? color.red : color.ink,
+        alignItems: 'center', justifyContent: 'center',
+        paddingHorizontal: space.gutter,
+      }}
+    >
+      <Text style={[t.eyebrow, { color: isGo ? color.onDark : color.salmon }]}>
+        {isGo ? 'Clock running' : 'Get ready'}
+      </Text>
+      <Text
+        style={[t.stepQty, {
+          fontSize: 168, lineHeight: 180, letterSpacing: -6,
+          color: color.onDark, marginVertical: 8,
+        }]}
+      >
+        {isGo ? 'Go' : remaining}
+      </Text>
+      <Text
+        numberOfLines={2}
+        style={[t.h2, { fontSize: 22, textAlign: 'center', color: color.onDarkSoft }]}
+      >
+        {firstUp}
+      </Text>
+      {!isGo ? (
+        <Text style={[t.meta, { fontSize: 14, color: color.muted3, marginTop: 40 }]}>
+          Tap anywhere to start now
+        </Text>
+      ) : null}
+    </Pressable>
+  );
 }
 
 export default function ActiveScreen() {
@@ -396,6 +493,16 @@ export default function ActiveScreen() {
           </View>
         </View>
       </Pressable>
+
+      {/* Over the player rather than instead of it, so Go reveals a screen
+          that is already laid out. The clock underneath is held at 0:00 by the
+          store until this ends (`counting_in`). */}
+      {state.counting_in ? (
+        <CountIn
+          firstUp={`First up · ${steps[0].qty} ${steps[0].label}`}
+          onDone={() => dispatch({ type: 'count_in_done' })}
+        />
+      ) : null}
 
       {/* The whole session, with the athlete's place in it.
           
