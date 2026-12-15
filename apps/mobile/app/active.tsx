@@ -19,7 +19,7 @@ import { ActionButton, Label } from '@/components/primitives';
 import { SetEntryRow } from '@/components/SetEntry';
 import { useApp } from '@/state/store';
 import type { ExerciseGuidance } from '@/data/todayRepo';
-import { mmss } from '@/lib/format';
+import { mmss, runMiles } from '@/lib/format';
 import { buildSplits } from '@/state/splits';
 import { track, elapsedMinutes } from '@/lib/analytics';
 
@@ -356,6 +356,10 @@ export default function ActiveScreen() {
   const restSeconds = step.rest && step.duration_seconds ? step.duration_seconds : null;
   const restRemaining = restSeconds != null ? Math.max(0, restSeconds - splitSeconds) : null;
   const upNext = !isLast ? steps[index + 1] : null;
+  /** "0.62 mi" under a run's metres, for a treadmill or watch counting miles. */
+  const miles = step.exercise_id === 'ex_run' && step.prescription_type === 'distance' && !step.rest
+    ? runMiles(step.quantity, step.quantity_unit)
+    : null;
 
   const togglePause = () => {
     // Heavier going in than the old selection tick: stopping the clock is a
@@ -504,6 +508,13 @@ export default function ActiveScreen() {
           >
             {restRemaining != null ? mmss(restRemaining) : step.qty}
           </Text>
+          {/* Second to the metres, not instead of them: the session is written,
+              and raced, in metric. */}
+          {miles ? (
+            <Text style={[t.h2, { fontSize: 20, color: color.muted3, marginTop: 2 }]}>
+              {miles}
+            </Text>
+          ) : null}
           <Text style={[t.h2, { fontSize: 26, color: color.onDarkSoft }]}>{step.label}</Text>
 
           {/* The transition: what the rest is resting FOR. Without it the

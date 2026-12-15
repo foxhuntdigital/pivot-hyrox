@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 
-import { clockTime, deltaWords, headerDateLabel, isoDayLabel } from './format.ts';
+import { clockTime, deltaWords, headerDateLabel, isoDayLabel, runMiles } from './format.ts';
 
 test('a change says its direction with an arrow and where it started', () => {
   assert.deepEqual(deltaWords({ now: 62, from: 47, since: '4 weeks ago' }),
@@ -41,4 +41,17 @@ test('the clock is 12-hour with a meridiem, and 12 is never 0', () => {
   assert.equal(clockTime(new Date(2026, 2, 14, 9, 30)), '9:30 AM');
   assert.equal(clockTime(new Date(2026, 2, 14, 12, 0)), '12:00 PM');
   assert.equal(clockTime(new Date(2026, 2, 14, 0, 7)), '12:07 AM');
+});
+
+describe('runMiles', () => {
+  test('rounds to hundredths, as a treadmill shows them', () => {
+    assert.equal(runMiles(1000, 'm'), '0.62 mi');
+    assert.equal(runMiles(400, 'm'), '0.25 mi');
+    assert.equal(runMiles(800, 'm'), '0.5 mi');
+    assert.equal(runMiles(5, 'km'), '3.11 mi');
+  });
+  test('declines what is not metres or kilometres', () => {
+    assert.equal(runMiles(100, 'ft'), null);
+    assert.equal(runMiles(0, 'm'), null);
+  });
 });
