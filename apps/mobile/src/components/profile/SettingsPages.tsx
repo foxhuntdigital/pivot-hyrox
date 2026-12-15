@@ -8,7 +8,7 @@
  * what needs work, health, name) save on tap, as they always have. Fitness and
  * experience keeps its own screen (`/capacity`), which already works this way.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,6 +44,11 @@ import { LegalLinks } from '@/components/LegalLinks';
 import { SubscriptionPanel } from '@/components/SubscriptionPanel';
 import { track } from '@/lib/analytics';
 import { SPEED_UNIT_LABEL, type SpeedUnit } from '@/lib/speed';
+import {
+  draftGoals, EMPTY_TARGETS_TEXT, GoalTargets, targetsText, type TargetsText,
+} from '@/components/GoalTargets';
+import { NO_GOALS, sameGoals, type Goals } from '@/data/goals';
+import { fetchGoals, saveGoals } from '@/data/goalsRepo';
 
 export const PAGES = ['equipment', 'length', 'week', 'running', 'fitness', 'enjoy', 'needs-work', 'health', 'name', 'account', 'goal', 'subscription'] as const;
 export type Page = (typeof PAGES)[number];
@@ -397,7 +402,7 @@ function Strip({ label, week, total, caption }: { label: string; week: number; t
 
 function GoalPage() {
   const router = useRouter();
-  const { plan, refreshToday } = useApp();
+  const { plan, refreshToday, state } = useApp();
   const { data } = useProgress();
   const [today] = useState(localToday);
   const fresh = (): GoalDraft => ({
@@ -411,6 +416,25 @@ function GoalPage() {
   const set = (patch: Partial<GoalDraft>) => setD(prev => ({ ...prev, ...patch }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /**
+   * The stored targets, and what the fields say now.
+   *
+   * Null while loading. The fields stay empty until the answer arrives, so a
+   * slow network can never make "nothing set" look like what is stored and
+   * then save it over the real targets.
+   */
+  const [storedGoals, setStoredGoals] = useState<Goals | null>(null);
+  const [targets, setTargets] = useState<TargetsText>(EMPTY_TARGETS_TEXT);
+  const [goalsError, setGoalsError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let live = true;
+    fetchGoals()
+      .then(g => { if (!live) return; const got = g ?? NO_GOALS; setStoredGoals(got); setTargets(targetsText(got)); })
+      .catch(e => { if (live) setGoalsError(e instanceof Error ? e.message : 'Could not load your targets.'); });
+    return () => { live = false; };
+  }, []);
 
   if (!isSupabaseConfigured) {
     return (
@@ -427,6 +451,15 @@ function GoalPage() {
   const afterWeeks = d.mode === 'race' && d.date ? Math.max(1, weeksUntil(today, d.date)) : d.weeks;
   const finished = data?.sessions.length ?? null;
 
+  const draft = draftGoals(targets, d.mode === 'race', storedGoals ?? NO_GOALS);
+  const targetsChanged = storedGoals != null && !sameGoals(draft.goals, storedGoals);
+  /** Targets never rebuild a plan. They ride along with whatever else is saved. */
+  const withTargets = async (raceId: string | null) => {
+    if (!targetsChanged) return;
+    track({ name: 'setting_changed', setting: 'goal_targets' });
+    await saveGoals(draft.goals, raceId);
+  };
+
   const save = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
@@ -434,15 +467,25 @@ function GoalPage() {
     catch (e) { setError(e instanceof Error && e.message ? e.message : 'Could not update your plan.'); }
     finally { setBusy(false); }
   };
-  const rebuild = () => save(() => (track({ name: 'setting_changed', setting: 'goal' }), createPlan((d.mode === 'race'
-    ? { race: { event_name: d.name.trim() || 'My race', event_date: d.date!, division: d.division } }
-    : { block: { weeks: d.weeks } }) as PlanTarget)));
-  const details = () => save(() => (track({ name: 'setting_changed', setting: 'race_details' }), updateRaceDetails(plan.race!.id, { event_name: d.name.trim() || 'My race', division: d.division })));
+  const rebuild = () => save(async () => {
+    track({ name: 'setting_changed', setting: 'goal' });
+    const built = await createPlan((d.mode === 'race'
+      ? { race: { event_name: d.name.trim() || 'My race', event_date: d.date!, division: d.division } }
+      : { block: { weeks: d.weeks } }) as PlanTarget);
+    await withTargets(built.race?.id ?? null);
+  });
+  const details = () => save(async () => {
+    track({ name: 'setting_changed', setting: 'race_details' });
+    await updateRaceDetails(plan.race!.id, { event_name: d.name.trim() || 'My race', division: d.division });
+    await withTargets(plan.race!.id);
+  });
+  const targetsOnly = () => save(() => withTargets(plan.race?.id ?? null));
+  const blocked = draft.problem != null;
 
   return (
     <>
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-        <Title title="Your goal" intro="A new race date or program length starts a new plan at week 1. A name or division just updates the details." />
+        <Title title="Your goal" intro="A new race date or program length starts a new plan at week 1. A name, division or target just updates the details." />
         <ChipRow label="Training for" options={[{ value: 'race' as const, label: 'A race' }, { value: 'block' as const, label: 'No race yet' }]}
           value={d.mode} onChange={mode => set({ mode })} columns />
         {d.mode === 'race' ? (
@@ -470,19 +513,44 @@ function GoalPage() {
             <Note>Enter a race any time and the plan rebuilds around it.</Note>
           </>
         )}
+        {goalsError ? (
+          <Text style={[t.bodySm, { color: color.redDeep, marginHorizontal: space.gutter, marginTop: 18 }]}>
+            {goalsError}
+          </Text>
+        ) : storedGoals ? (
+          <GoalTargets
+            text={targets}
+            onChange={patch => setTargets(prev => ({ ...prev, ...patch }))}
+            withFinish={d.mode === 'race'}
+            unit={state.profile.speed_unit}
+            kept={storedGoals}
+          />
+        ) : (
+          <View style={{ paddingVertical: 24 }}><ActivityIndicator color={color.muted} /></View>
+        )}
         {error ? <Text style={[t.bodySm, { color: color.redDeep, marginHorizontal: space.gutter, marginTop: 14 }]}>{error}</Text> : null}
       </ScrollView>
 
       <View style={{ borderTopWidth: 2, borderTopColor: color.ink, paddingHorizontal: space.gutter, paddingVertical: 14, gap: 10, backgroundColor: color.paper }}>
-        {change === 'none' || (change === 'rebuild' && !ready) ? (
+        {blocked && (change !== 'none' || targetsChanged) ? (
+          <Text style={[t.bodySm, { fontSize: 13, color: color.redDeep }]}>Fix your targets above to save.</Text>
+        ) : change === 'none' && targetsChanged ? (
+          <>
+            <Text style={[t.bodySm, { fontSize: 13, color: color.muted2 }]}>Targets only. Your plan and your place in it stay as they are.</Text>
+            <ActionButton label={busy ? 'Saving…' : 'Save targets'} arrow={null} onPress={busy ? undefined : targetsOnly} />
+            <Pressable onPress={() => { setD(fresh()); if (storedGoals) setTargets(targetsText(storedGoals)); }} accessibilityRole="button" style={{ alignItems: 'center', minHeight: 36, justifyContent: 'center' }}>
+              <Text style={[t.bodySm, { fontFamily: t.rowTitle.fontFamily, fontSize: 13, color: color.ink, textDecorationLine: 'underline' }]}>Discard changes</Text>
+            </Pressable>
+          </>
+        ) : change === 'none' || (change === 'rebuild' && !ready) ? (
           <Text style={[t.bodySm, { fontSize: 13, color: color.muted2 }]}>
             {change === 'none' ? 'Nothing changes until you confirm.' : 'Pick a race date to see what changes.'}
           </Text>
         ) : change === 'details' ? (
           <>
             <Text style={[t.bodySm, { fontSize: 13, color: color.muted2 }]}>Details only. Your plan and your place in it stay as they are.</Text>
-            <ActionButton label={busy ? 'Saving…' : 'Save details'} arrow={null} onPress={busy ? undefined : details} />
-            <Pressable onPress={() => setD(fresh())} accessibilityRole="button" style={{ alignItems: 'center', minHeight: 36, justifyContent: 'center' }}>
+            <ActionButton label={busy ? 'Saving…' : targetsChanged ? 'Save details and targets' : 'Save details'} arrow={null} onPress={busy ? undefined : details} />
+            <Pressable onPress={() => { setD(fresh()); if (storedGoals) setTargets(targetsText(storedGoals)); }} accessibilityRole="button" style={{ alignItems: 'center', minHeight: 36, justifyContent: 'center' }}>
               <Text style={[t.bodySm, { fontFamily: t.rowTitle.fontFamily, fontSize: 13, color: color.ink, textDecorationLine: 'underline' }]}>Discard changes</Text>
             </Pressable>
           </>
@@ -499,7 +567,7 @@ function GoalPage() {
               Starts today at week 1. {finished != null ? `Your ${finished} finished ${finished === 1 ? 'session stays' : 'sessions stay'}` : 'Your finished sessions stay'} in your history.
             </Text>
             <ActionButton label={busy ? 'Rebuilding…' : 'Rebuild my plan'} arrow={null} onPress={busy ? undefined : rebuild} />
-            <Pressable onPress={() => setD(fresh())} accessibilityRole="button" style={{ alignItems: 'center', minHeight: 36, justifyContent: 'center' }}>
+            <Pressable onPress={() => { setD(fresh()); if (storedGoals) setTargets(targetsText(storedGoals)); }} accessibilityRole="button" style={{ alignItems: 'center', minHeight: 36, justifyContent: 'center' }}>
               <Text style={[t.bodySm, { fontFamily: t.rowTitle.fontFamily, fontSize: 13, color: color.ink, textDecorationLine: 'underline' }]}>Keep my current plan</Text>
             </Pressable>
           </>

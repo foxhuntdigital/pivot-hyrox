@@ -1,6 +1,6 @@
 # Goals, pace targets and treadmill speed
 
-Status: step 1 (treadmill speed logging) built. Steps 2 to 5 not yet built.
+Status: steps 1 (treadmill speed logging) and 2 (goal inputs) built. Steps 3 to 5 not yet built.
 
 An athlete sets a race goal (e.g. finish under 1:15:00, every 1 km run leg under
 5:00). Each running rep in a workout shows a target speed that moves from the
@@ -26,9 +26,9 @@ actually ran, and the Progress tab shows whether they are on track.
 - **Note** under run leg pace, in plain text: "Race runs come straight after a
   station, so they're slower than fresh runs. Your training targets aim
   15 s/km faster than your race pace to allow for that. For a 5:00 /km race
-  goal, that's 4:45 /km (7.9 mph) fresh."
-  The numbers update from the athlete's own goal and speed unit. The 7.85 mph is
-  shown rounded to 0.1 mph, the same rounding as on-screen targets.
+  goal, that's 4:45 /km (7.8 mph) fresh."
+  The numbers update from the athlete's own goal and speed unit. 4:45 /km is
+  7.849 mph, shown as 7.8 because a treadmill steps in 0.1.
 - **Split preview** (read-only): runs + stations + Roxzone. Example: 1:15:00 is
   40:00 runs + about 29:00 stations + about 6:00 Roxzone.
 - **Adjust split**, collapsed by default: station and Roxzone estimates the
@@ -39,14 +39,20 @@ nothing about the timeline.
 
 ### Storage
 
-Goals are stored on `public.races`, because a goal belongs to the race it is for:
+Goals are stored in `public.athlete_goals` (migration 0029), one row per
+athlete, not on `public.races`. A race row is archived when the athlete
+switches to "No race yet" and a new one is inserted when they enter a race
+again, so a goal stored there would be lost on every switch. `race_id` records
+which race the goal was last set for.
 
-- `goal_finish_seconds int`
-- `goal_run_pace_seconds_per_km int`
-- `goal_split jsonb` (optional overrides for station and Roxzone time)
+- `finish_seconds int`
+- `run_pace_seconds_per_km int`
+- `roxzone_seconds int`: optional override. Null uses the estimate (8% of the
+  finish time). Station time is never stored: it is what is left of the
+  finish time once the runs and the Roxzone are taken out.
 
 Training blocks with no race can still hold a **run-pace goal** (no finish time,
-since there is no race). It is stored with the program, and its deadline `W`
+since there is no race). It is stored in the same row, and its deadline `W`
 is the end of the block.
 
 ## 2. Logging treadmill speed in the workout

@@ -423,3 +423,24 @@ select 'profile speed unit default (want mph): ' || column_default
   from information_schema.columns
  where table_name = 'athlete_profiles' and column_name = 'speed_unit';
 SQL
+
+echo
+echo "=== athlete goals (0029) ==="
+# One row per athlete, bounded to what a HYROX target could mean.
+psql -X -A -t -d "$DB" <<'SQL'
+\set QUIET on
+insert into public.athlete_goals (user_id, finish_seconds, run_pace_seconds_per_km)
+  select id, 4500, 300 from public.users where email = 'finisher@example.com';
+\set QUIET off
+select 'goal stored (want 4500 / 300): ' || finish_seconds || ' / ' || run_pace_seconds_per_km
+  from public.athlete_goals g join public.users u on u.id = g.user_id
+ where u.email = 'finisher@example.com';
+select 'rls on athlete_goals: ' || rowsecurity from pg_tables where tablename = 'athlete_goals';
+do $$
+begin
+  update public.athlete_goals set run_pace_seconds_per_km = 45;
+  raise notice 'implausible pace accepted: FAILED';
+exception when check_violation then
+  raise notice 'implausible pace rejected: ok';
+end $$;
+SQL
