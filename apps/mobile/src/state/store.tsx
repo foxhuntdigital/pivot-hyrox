@@ -1376,7 +1376,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const plannable = TEMPLATES.filter(t => (t.workout_role ?? 'primary') === 'primary');
     const queued = today?.week?.queue ?? [];
     if (!queued.length) return plannable;
-    const ids = new Set<string>(queued.map(q => q.template_id));
+    // What is already done this week is not a candidate again: the same rule
+    // as the server's (`today-candidates.ts`), so an adapted session cannot
+    // put back the workout the athlete finished yesterday.
+    const done = new Set((today?.week?.completed ?? []).map(c => c.template_id));
+    const ids = new Set<string>(queued
+      .filter(q => q.state !== 'completed' && q.state !== 'skipped' && !done.has(q.template_id))
+      .map(q => q.template_id));
     if (today?.recommendation?.template?.id) ids.add(today.recommendation.template.id);
     const inPlan = plannable.filter(t => ids.has(t.id));
     // A queue naming templates this build does not carry would otherwise leave
