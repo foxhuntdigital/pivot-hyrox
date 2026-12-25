@@ -383,3 +383,64 @@ select 'week not credited by the failed finish (want 1): ' || completed_exposure
   from public.stimulus_requirements
   where weekly_cycle_id = 'bbbbbbbb-0000-0000-0000-000000000003';
 SQL
+
+echo "=== abandoned sessions give their queue item back (0028) ==="
+# Exercised against the week set up above: a fresh item claimed by a session
+# that is then discarded must be claimable again, and discarding a stale
+# session must not take the item from the session that reclaimed it.
+psql -X -A -t -v ON_ERROR_STOP=1 -d "$DB" <<'SQL'
+\set QUIET on
+select id as athlete from public.users where email = 'finisher@example.com' \gset
+select id as tpl from content.workout_templates where workout_role = 'primary' limit 1 \gset
+
+insert into public.session_queue_items
+  (id, weekly_cycle_id, workout_template_id, stimulus_type, rank, state)
+  values ('cccccccc-0000-0000-0000-000000000001',
+          'bbbbbbbb-0000-0000-0000-000000000003', :'tpl', 'aerobic_durability', 2, 'in_progress');
+insert into public.workout_sessions
+  (id, user_id, queue_item_id, template_id, variant_code, snapshot_json, status, started_at)
+  values ('cccccccc-0000-0000-0000-000000000002', :'athlete',
+          'cccccccc-0000-0000-0000-000000000001', :'tpl', 'green', '{}'::jsonb, 'active', now());
+
+update public.workout_sessions set status = 'abandoned'
+  where id = 'cccccccc-0000-0000-0000-000000000002';
+select 'item after a discard (want queued): ' || state
+  from public.session_queue_items where id = 'cccccccc-0000-0000-0000-000000000001';
+
+-- Reclaimed by a new session, while an old one still points at it.
+update public.session_queue_items set state = 'in_progress'
+  where id = 'cccccccc-0000-0000-0000-000000000001';
+insert into public.workout_sessions
+  (id, user_id, queue_item_id, template_id, variant_code, snapshot_json, status, started_at)
+  values
+  ('cccccccc-0000-0000-0000-000000000003', :'athlete',
+   'cccccccc-0000-0000-0000-000000000001', :'tpl', 'green', '{}'::jsonb, 'active', now() - interval '2 days'),
+  ('cccccccc-0000-0000-0000-000000000004', :'athlete',
+   'cccccccc-0000-0000-0000-000000000001', :'tpl', 'green', '{}'::jsonb, 'active', now());
+update public.workout_sessions set status = 'abandoned'
+  where id = 'cccccccc-0000-0000-0000-000000000003';
+select 'item after discarding a stale holder (want in_progress): ' || state
+  from public.session_queue_items where id = 'cccccccc-0000-0000-0000-000000000001';
+-- The one-time repair, re-run against an item stuck before 0028 existed: held
+-- only by a session left open for days.
+update public.workout_sessions set status = 'abandoned'
+  where id = 'cccccccc-0000-0000-0000-000000000004';
+update public.session_queue_items set state = 'in_progress'
+  where id = 'cccccccc-0000-0000-0000-000000000001';
+update public.workout_sessions set status = 'active', created_at = now() - interval '2 days'
+  where id = 'cccccccc-0000-0000-0000-000000000003';
+update public.session_queue_items q
+   set state = 'queued'
+  from public.weekly_cycles wc
+ where wc.id = q.weekly_cycle_id
+   and wc.status <> 'complete'
+   and q.state = 'in_progress'
+   and not exists (
+     select 1 from public.workout_sessions s
+      where s.queue_item_id = q.id
+        and (s.status = 'completed'
+          or (s.status in ('ready', 'active', 'paused', 'completed_pending_review')
+              and s.created_at >= now() - interval '12 hours')));
+select 'stuck item after the repair (want queued): ' || state
+  from public.session_queue_items where id = 'cccccccc-0000-0000-0000-000000000001';
+SQL

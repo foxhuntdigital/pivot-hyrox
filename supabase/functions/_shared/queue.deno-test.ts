@@ -9,7 +9,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { claimableFor, validateReshape, type QueueItem } from './queue.ts';
+import { claimableFor, isReclaimable, validateReshape, type QueueItem } from './queue.ts';
 import { HttpError } from './context.ts';
 
 const item = (over: Partial<QueueItem> = {}): QueueItem => ({
@@ -106,5 +106,29 @@ describe('Claiming a queued session', () => {
   test('an off-plan session claims nothing', () => {
     // The session is still recorded; it just credits no stimulus.
     assert.equal(claimableFor([item()], 't_not_in_the_week'), null);
+  });
+});
+
+describe('Reclaiming a session left in progress', () => {
+  const since = '2026-12-17T00:00:00.000Z';
+  const held = (status: string, created_at: string) => ({ status, created_at });
+
+  test('a stuck item is still not claimable on its own', () => {
+    // The ordinary rule is unchanged: in_progress is never claimed blindly.
+    assert.equal(claimableFor([item({ state: 'in_progress' })], 't_long_run'), null);
+  });
+
+  test('an item whose session was abandoned, or left open past the resume window, comes back', () => {
+    assert.equal(isReclaimable([held('abandoned', '2026-12-17T08:00:00.000Z')], since), true);
+    assert.equal(isReclaimable([held('active', '2026-12-16T07:00:00.000Z')], since), true);
+    assert.equal(isReclaimable([], since), true, 'nothing holds it at all');
+  });
+
+  test('an item being performed right now, or already done, stays where it is', () => {
+    assert.equal(isReclaimable([held('active', '2026-12-17T08:00:00.000Z')], since), false);
+    assert.equal(isReclaimable([
+      held('abandoned', '2026-12-16T07:00:00.000Z'),
+      held('completed', '2026-12-16T09:00:00.000Z'),
+    ], since), false);
   });
 });

@@ -76,6 +76,26 @@ export function claimableFor(
     .sort((a, b) => a.rank - b.rank)[0] ?? null;
 }
 
+/** Session statuses that are still someone's to perform. */
+const OPEN_SESSION_STATUSES = ['ready', 'active', 'paused', 'completed_pending_review'];
+
+/**
+ * Whether an `in_progress` item may be claimed again, given the sessions that
+ * hold it.
+ *
+ * Not while any of them finished — the item is then the week's record of that
+ * work — and not while one is open and recent enough to be resumed, which is a
+ * session genuinely under way, perhaps on another device. Everything else is a
+ * session that was abandoned or simply left, and the item is the week's again.
+ */
+export function isReclaimable(
+  holders: { status: string; created_at: string }[],
+  resumableSince: string,
+): boolean {
+  return !holders.some(h => h.status === 'completed'
+    || (OPEN_SESSION_STATUSES.includes(h.status) && h.created_at >= resumableSince));
+}
+
 /* ------------------------------------------------------- planning a week --- */
 
 /**

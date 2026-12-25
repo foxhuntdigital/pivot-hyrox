@@ -25,7 +25,7 @@ import {
   loadTodaySessions, localDate, requireEntitlement, requireUser,
 } from '../_shared/context.ts';
 import { captureFailure, captureProblem } from '../_shared/monitoring.ts';
-import { claimableFor, type QueueItem } from '../_shared/queue.ts';
+import { claimableFor, isReclaimable, type QueueItem } from '../_shared/queue.ts';
 
 interface StartBody {
   template_id: string;
@@ -386,9 +386,40 @@ async function claimQueueItem(
   items: QueueItem[],
   templateId: string,
 ): Promise<string | null> {
-  const item = claimableFor(items, templateId);
+  const item = claimableFor(items, templateId) ?? await reclaimable(db, items, templateId);
   if (!item) return null;
 
   await db.from('session_queue_items').update({ state: 'in_progress' }).eq('id', item.id);
   return item.id;
+}
+
+/**
+ * An item left `in_progress` by a session nobody is performing any more.
+ *
+ * A discard gives its item back (migration 0028), but a session can also just
+ * stop: the app killed mid-workout and never reopened, or a discard whose
+ * write never landed. That session stays open, the item stays `in_progress`,
+ * and without this the next Start of the same workout claimed nothing — the
+ * planned session was performed and filed as off-plan. An item is taken back
+ * only when no session holding it finished, and none is still open inside the
+ * resume window, which is the same line the resume branch draws: past it, a
+ * session is not coming back.
+ */
+async function reclaimable(
+  db: ReturnType<typeof clientFor>,
+  items: QueueItem[],
+  templateId: string,
+): Promise<QueueItem | null> {
+  const held = items
+    .filter(q => q.workout_template_id === templateId && q.state === 'in_progress')
+    .sort((a, b) => a.rank - b.rank);
+  if (!held.length) return null;
+
+  const resumableSince = new Date(Date.now() - RESUMABLE_HOURS * 3_600_000).toISOString();
+  const { data: holders } = await db
+    .from('workout_sessions')
+    .select('queue_item_id, status, created_at')
+    .in('queue_item_id', held.map(q => q.id));
+  return held.find(q => isReclaimable((holders ?? []).filter(h => h.queue_item_id === q.id), resumableSince))
+    ?? null;
 }
