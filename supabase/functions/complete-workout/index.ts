@@ -69,6 +69,16 @@ interface CompleteBody {
      * which knows nothing unless asked.
      */
     source?: 'timer' | 'manual' | 'integration' | null;
+    /**
+     * The belt speed for a treadmill run, in `speed_unit` (migration 0028).
+     * The transaction derives `pace_seconds_per_km` from it, and drops a speed
+     * no treadmill runs rather than failing the finish over one typo.
+     */
+    treadmill_speed?: number | null;
+    speed_unit?: 'mph' | 'kmh' | null;
+    surface?: 'treadmill' | 'outdoor' | null;
+    /** The pace the app suggested for this run, as shown at the time. */
+    target_pace_seconds_per_km?: number | null;
   }[];
   /**
    * The laps the player's clock recorded, in order — one per completed step,

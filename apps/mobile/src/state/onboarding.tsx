@@ -18,6 +18,8 @@ import {
 } from '@/data/planRepo';
 import { track } from '@/lib/analytics';
 import { useSession } from './session';
+import { draftGoals, EMPTY_TARGETS_TEXT, NO_GOALS, type TargetsText } from '../data/goals';
+import { saveGoals } from '../data/goalsRepo';
 
 export type Goal = 'finish_healthy' | 'performance' | 'custom';
 
@@ -55,6 +57,12 @@ export interface OnboardingDraft {
   division: string | null;
   /** Length of the program when `plan_mode` is 'block'. */
   block_weeks: number;
+  /**
+   * Finish time and run pace, as typed on the goal step. Optional, and only
+   * asked of a Performance goal. Saved after the plan, because the race they
+   * belong to does not exist until then.
+   */
+  targets: TargetsText;
   /**
    * What the athlete can absorb, and how technical a session they can perform
    * well (1-4 each, migration 0023).
@@ -98,6 +106,7 @@ const EMPTY_DRAFT: OnboardingDraft = {
   event_date: null,
   division: null,
   block_weeks: 12,
+  targets: EMPTY_TARGETS_TEXT,
   // Null rather than a middle default: an unanswered capacity must be
   // distinguishable from a claimed one, or every athlete who skips the screen
   // is silently recorded as intermediate and the plan cites an answer they
@@ -198,6 +207,18 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         technical_capacity: draft.technical_capacity,
       },
     });
+    /**
+     * Best-effort, after the plan. A target that did not save costs the
+     * athlete nothing they cannot re-enter on Your goal, and must never fail
+     * an onboarding whose plan has already been built.
+     */
+    if (draft.goal_type === 'performance') {
+      const { goals, problem } = draftGoals(draft.targets, draft.plan_mode === 'race', NO_GOALS);
+      const any = goals.finish_seconds != null || goals.run_pace_seconds_per_km != null;
+      if (any && !problem) {
+        await saveGoals(goals, plan.race?.id ?? null).catch(() => undefined);
+      }
+    }
     setSummary(plan);
     track({
       name: 'onboarding_completed',

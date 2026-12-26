@@ -6,6 +6,8 @@
  * constraint is carried by `considerations`, which the athlete sets explicitly.
  * Elapsed time is not consent, so no threshold here lifts a guardrail.
  */
+import type { RunSurface, SpeedUnit } from '../lib/speed.ts';
+
 export interface AthleteProfile {
   display_name: string;
   /**
@@ -38,6 +40,10 @@ export interface AthleteProfile {
    * onboarding and read by every planner call (`low_impact_required`).
    */
   impact_tolerance: ImpactTolerance;
+  /** The unit the treadmill speed field asks in (migration 0028). */
+  speed_unit: SpeedUnit;
+  /** The last Treadmill / Outdoor choice, so the next session opens on it. */
+  run_surface: RunSurface | null;
 }
 
 export type ImpactTolerance = 'low' | 'normal' | 'high';
@@ -152,6 +158,8 @@ export const EMPTY_PROFILE: AthleteProfile = {
   considerations: [],
   typical_session_minutes: DEFAULT_SESSION_MINUTES,
   impact_tolerance: 'normal',
+  speed_unit: 'mph',
+  run_surface: null,
 };
 
 /**

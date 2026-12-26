@@ -14,6 +14,8 @@ import { OnboardingStep, ChipRow } from '@/components/onboarding';
 import { Label } from '@/components/primitives';
 import { color, space, type as t } from '@/theme/tokens';
 import { useOnboarding, type Goal, type Sport } from '@/state/onboarding';
+import { GoalTargets } from '@/components/GoalTargets';
+import { draftGoals, NO_GOALS } from '@/data/goals';
 
 /**
  * Describes the two questions rather than promising what they do.
@@ -86,6 +88,10 @@ export default function GoalScreen() {
 
   const selectedSport = SPORTS.find(s => s.value === draft.sport);
   const selected = GOALS.find(g => g.value === draft.goal_type);
+  const performance = draft.goal_type === 'performance';
+  // The race comes on the next screen, so the finish time is asked here either
+  // way and dropped at submit if the athlete chooses "No race yet".
+  const { problem } = draftGoals(draft.targets, true, NO_GOALS);
 
   return (
     <OnboardingStep
@@ -93,6 +99,7 @@ export default function GoalScreen() {
       title="What are you training for?"
       description={DESCRIPTION}
       onContinue={() => router.push('/race' as never)}
+      canContinue={!performance || problem == null}
     >
       <ChipRow
         label="Sport"
@@ -123,6 +130,24 @@ export default function GoalScreen() {
         }}>
           <Label tone="ink" size="sm" style={{ paddingBottom: 6 }}>{selected.label}</Label>
           <Text style={[t.bodySm, { color: color.muted2 }]}>{selected.detail}</Text>
+        </View>
+      ) : null}
+
+      {performance ? (
+        <View style={{ marginTop: 24 }}>
+          <GoalTargets
+            text={draft.targets}
+            onChange={patch => update({ targets: { ...draft.targets, ...patch } })}
+            withFinish
+            unit="mph"
+            kept={NO_GOALS}
+          />
+          <Text style={[t.meta, {
+            fontSize: 12, lineHeight: 17, color: color.muted2,
+            marginHorizontal: space.gutter, marginTop: 14,
+          }]}>
+            Leave these blank to set them later on Profile. The finish time only applies if you enter a race.
+          </Text>
         </View>
       ) : null}
     </OnboardingStep>

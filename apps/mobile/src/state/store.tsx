@@ -1196,7 +1196,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
      * than written down as a failure.
      */
     const completedCount = s.ended_early ? s.step_index : performed.length;
-    const actuals = buildLogs(performed, s.step_seconds, completedCount, new Date(), s.entries);
+    // The surface a run was on when the athlete never flipped the switch: the
+    // last one they chose, which is what the screen showed. Null when they have
+    // never chosen, so an unknown surface is recorded as unknown.
+    const actuals = buildLogs(performed, s.step_seconds, completedCount, new Date(), s.entries,
+      { surface: s.profile.run_surface });
     // The laps, in order. Same completion rule as the logs: the step the
     // athlete was in the middle of when they ended has no finished time, so it
     // is not a split.
@@ -1842,7 +1846,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [engineInput, openSession]);
 
   const steps = useMemo(
-    () => (session.kind === 'session' ? buildSteps(session, id => exerciseById.get(id)?.name) : []), [session]);
+    () => (session.kind === 'session' ? buildSteps(
+      session,
+      id => exerciseById.get(id)?.name,
+      id => exerciseById.get(id)?.modality === 'running',
+    ) : []), [session]);
   stepsRef.current = steps;
 
   const readiness = useMemo(() => {

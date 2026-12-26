@@ -17,6 +17,9 @@ import { VARIANT_LABEL } from '@pivot/engine';
 import { color, numeralTrim, type as t, space } from '@/theme/tokens';
 import { ActionButton, Label } from '@/components/primitives';
 import { SetEntryRow } from '@/components/SetEntry';
+import { RunEntryRow } from '@/components/RunEntry';
+import { surfaceAt } from '@/state/actuals';
+import { speedLabel, type RunSurface } from '@/lib/speed';
 import { useApp } from '@/state/store';
 import type { ExerciseGuidance } from '@/data/todayRepo';
 import { mmss } from '@/lib/format';
@@ -58,7 +61,7 @@ export default function ActiveScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const {
-    state, dispatch, session, steps, guidance, discardSession, localDate,
+    state, dispatch, session, steps, guidance, discardSession, localDate, commitProfile,
   } = useApp();
   const [endPrompt, setEndPrompt] = useState(false);
   const [showList, setShowList] = useState(false);
@@ -110,6 +113,48 @@ export default function ActiveScreen() {
   })();
 
   const entry = state.entries[index] ?? {};
+
+  /**
+   * Runs only, and only work that is timed or measured: a run prescribed by
+   * distance or by time. Rest belongs to no movement.
+   */
+  const isRun = !!step.runs && !step.rest
+    && (step.prescription_type === 'distance' || step.prescription_type === 'duration');
+  const speedUnit = state.profile.speed_unit;
+  /** Treadmill until the athlete has ever said otherwise. */
+  const surface: RunSurface = surfaceAt(
+    steps, state.entries, index, state.profile.run_surface) ?? 'treadmill';
+
+  /** The speed of the last run this session that had one. */
+  const carrySpeed = (() => {
+    if (!isRun) return null;
+    for (let i = index - 1; i >= 0; i--) {
+      if (!steps[i].runs) continue;
+      const v = state.entries[i]?.speed;
+      if (typeof v === 'number') return v;
+    }
+    return null;
+  })();
+
+  const chooseSurface = (next: RunSurface) => {
+    dispatch({ type: 'set_entry', step: index, entry: { surface: next } });
+    // Remembered as the default, so the next session opens on it.
+    if (state.profile.run_surface !== next) {
+      dispatch({ type: 'hydrate_profile', profile: { ...state.profile, run_surface: next } });
+      commitProfile({ run_surface: next });
+    }
+  };
+
+  /** The belt speed of the lap just banked, for the line under the clocks. */
+  const lastSpeed = (() => {
+    if (!lastSplit || lastSplit.rest) return null;
+    const e = state.entries[lastSplit.index];
+    if (typeof e?.speed !== 'number') return null;
+    if (surfaceAt(steps, state.entries, lastSplit.index, state.profile.run_surface) === 'outdoor') {
+      return null;
+    }
+    return speedLabel(e.speed, e.speed_unit ?? speedUnit);
+  })();
 
   const complete = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -297,6 +342,21 @@ export default function ActiveScreen() {
             />
           ) : null}
 
+          {isRun ? (
+            <RunEntryRow
+              // Each run is its own field: a fresh one per step, so nothing
+              // half-typed on one rep is still showing on the next.
+              key={index}
+              entry={entry}
+              surface={surface}
+              unit={speedUnit}
+              carrySpeed={carrySpeed}
+              targetPace={step.target_pace_seconds_per_km ?? null}
+              onChange={patch => dispatch({ type: 'set_entry', step: index, entry: patch })}
+              onSurface={chooseSurface}
+            />
+          ) : null}
+
           <View style={{ height: 2, backgroundColor: color.ruleDark2, marginTop: 22 }} />
           <View style={{ flexDirection: 'row' }}>
             <View style={{
@@ -364,6 +424,11 @@ export default function ActiveScreen() {
                 fontFamily: t.rowTitle.fontFamily, fontSize: 16, color: color.salmon,
               }]}>
                 {mmss(lastSplit.seconds)}
+                {lastSpeed ? (
+                  <Text style={{ color: color.muted3, fontFamily: t.meta.fontFamily, fontSize: 13 }}>
+                    {`  ·  ${lastSpeed}`}
+                  </Text>
+                ) : null}
               </Text>
             </View>
           ) : null}
