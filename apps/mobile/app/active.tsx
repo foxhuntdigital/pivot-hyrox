@@ -5,8 +5,8 @@
  * 16sp body text, the screen stays awake, and every haptic is duplicated
  * visually so nothing is conveyed by feel alone.
  */
-import React, { useState } from 'react';
-import { View, Text, Pressable, Modal, ScrollView, Keyboard } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, Pressable, Modal, ScrollView, Keyboard, Animated, Easing } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -22,7 +22,7 @@ import { surfaceAt } from '@/state/actuals';
 import { speedLabel, type RunSurface } from '@/lib/speed';
 import { useApp } from '@/state/store';
 import type { ExerciseGuidance } from '@/data/todayRepo';
-import { mmss } from '@/lib/format';
+import { mmss, runMiles } from '@/lib/format';
 import { buildSplits } from '@/state/splits';
 import { track, elapsedMinutes } from '@/lib/analytics';
 
@@ -52,6 +52,242 @@ function suggestionLine(s: ExerciseGuidance['suggestion']): string | null {
   // A hold, a density track, or no rule: the reason line below says why, and a
   // repeated number here would read as a change when nothing changed.
   return null;
+}
+
+/**
+ * Seconds between tapping Start and the clock running.
+ *
+ * Enough to put the phone down and get onto the first station; not so long
+ * that it reads as the app being slow to start.
+ */
+const COUNT_IN_SECONDS = 5;
+/** How long "Go" holds before the player underneath takes over. */
+const GO_HOLD_MS = 700;
+
+/**
+ * The count-in that sits over the player between Start and the first split.
+ *
+ * Driven by wall-clock time rather than by counting interval callbacks, so a
+ * late or dropped callback shortens nothing and lengthens nothing. Every number
+ * gets a haptic and Go gets a heavier one — and, per §18, the number on screen
+ * is always the same thing the haptic is saying.
+ *
+ * Tapping anywhere starts at once, for the athlete who is already in position.
+ */
+function CountIn({ firstUp, onDone }: { firstUp: string; onDone: () => void }) {
+  const startedAt = useRef(Date.now());
+  const [remaining, setRemaining] = useState(COUNT_IN_SECONDS);
+  const finished = useRef(false);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+
+  const finish = () => {
+    if (finished.current) return;
+    finished.current = true;
+    onDoneRef.current();
+  };
+
+  useEffect(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const id = setInterval(() => {
+      const elapsedMs = Date.now() - startedAt.current;
+      if (elapsedMs >= COUNT_IN_SECONDS * 1000 + GO_HOLD_MS) {
+        clearInterval(id);
+        finish();
+        return;
+      }
+      const next = Math.max(0, COUNT_IN_SECONDS - Math.floor(elapsedMs / 1000));
+      setRemaining(prev => {
+        if (prev !== next) {
+          if (next === 0) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        }
+        return next;
+      });
+    }, 100);
+    return () => clearInterval(id);
+    // Runs once: the count-in is started by mounting and ended by unmounting.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const isGo = remaining === 0;
+
+  return (
+    <Pressable
+      onPress={finish}
+      accessibilityRole="button"
+      accessibilityLabel={isGo ? 'Go' : `Starting in ${remaining}. Tap to start now.`}
+      accessibilityLiveRegion="assertive"
+      style={{
+        position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+        backgroundColor: isGo ? color.red : color.ink,
+        alignItems: 'center', justifyContent: 'center',
+        paddingHorizontal: space.gutter,
+      }}
+    >
+      <Text style={[t.eyebrow, { color: isGo ? color.onDark : color.salmon }]}>
+        {isGo ? 'Clock running' : 'Get ready'}
+      </Text>
+      <Text
+        style={[t.stepQty, {
+          fontSize: 168, lineHeight: 180, letterSpacing: -6,
+          color: color.onDark, marginVertical: 8,
+        }]}
+      >
+        {isGo ? 'Go' : remaining}
+      </Text>
+      <Text
+        numberOfLines={2}
+        style={[t.h2, { fontSize: 22, textAlign: 'center', color: color.onDarkSoft }]}
+      >
+        {firstUp}
+      </Text>
+      {!isGo ? (
+        <Text style={[t.meta, { fontSize: 14, color: color.muted3, marginTop: 40 }]}>
+          Tap anywhere to start now
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/**
+ * Ends a rest when its time is up, with a tick on each of the last three
+ * seconds so the athlete can be looking at the floor and still know.
+ *
+ * A component rather than a hook in the screen because the screen returns
+ * early before its steps exist, and an effect after that return would change
+ * the hook order. Keyed by step index, so each rest fires at most once.
+ */
+function RestCue({ remaining, running, onUp }: {
+  remaining: number; running: boolean; onUp: () => void;
+}) {
+  const fired = useRef(false);
+  const onUpRef = useRef(onUp);
+  onUpRef.current = onUp;
+  useEffect(() => {
+    if (!running || fired.current) return;
+    if (remaining <= 0) {
+      fired.current = true;
+      onUpRef.current();
+    } else if (remaining <= 3) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  }, [remaining, running]);
+  return null;
+}
+
+/**
+ * The player, stopped.
+ *
+ * A pause used to be a small tag at the top of a screen that otherwise looked
+ * exactly like one that was running — easy to miss from arm's length, and
+ * easy to leave on, so an athlete could run a whole repeat against a clock
+ * that was not counting it. This takes the screen over: the player dims back
+ * behind it, the frozen clocks are the only numbers left, and Resume is the
+ * largest thing on it, under the thumb.
+ *
+ * Tapping the dimmed area does nothing on purpose. A phone in a pocket or
+ * against a bottle gets brushed, and an accidental resume restarts the clock
+ * on someone who is still tying a shoe.
+ */
+function PausedOverlay({
+  elapsed, split, where, bottomInset, onResume, onEnd,
+}: {
+  elapsed: number; split: number; where: string; bottomInset: number;
+  onResume: () => void; onEnd: () => void;
+}) {
+  const fade = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.timing(fade, {
+      toValue: 1, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: true,
+    }).start();
+    // Slow enough to read as breathing, not as an alert.
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 0.35, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [fade, pulse]);
+
+  const bar = { width: 22, height: 76, backgroundColor: color.red };
+
+  return (
+    <Animated.View
+      accessibilityViewIsModal
+      style={{
+        position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+        opacity: fade,
+        // Heavy enough that the player behind reads as "behind", not as live.
+        backgroundColor: 'rgba(16,15,14,0.92)',
+      }}
+    >
+      {/* Swallows taps so nothing underneath can be pressed through it. */}
+      <Pressable accessible={false} style={{ flex: 1 }} onPress={() => {}}>
+        <View style={{
+          flex: 1, alignItems: 'center', justifyContent: 'center',
+          paddingHorizontal: space.gutter,
+        }}>
+          <Animated.View style={{ flexDirection: 'row', gap: 18, opacity: pulse }}>
+            <View style={bar} />
+            <View style={bar} />
+          </Animated.View>
+
+          <Text
+            accessibilityRole="header"
+            style={[t.stepQty, {
+              fontSize: 64, lineHeight: 72, color: color.onDark, marginTop: 28,
+            }]}
+          >
+            Paused
+          </Text>
+          <Text style={[t.meta, { fontSize: 14, color: color.muted3, marginTop: 4 }]}>
+            The clock is stopped
+          </Text>
+
+          <View style={{
+            flexDirection: 'row', marginTop: 36, alignSelf: 'stretch',
+            borderTopWidth: 1, borderBottomWidth: 1, borderColor: color.ruleDark,
+          }}>
+            <View style={{
+              flex: 1, alignItems: 'center', paddingVertical: 16,
+              borderRightWidth: 1, borderRightColor: color.ruleDark,
+            }}>
+              <Label tone="onDarkMuted" size="sm" style={{ letterSpacing: 1.26 }}>Split</Label>
+              <Text style={[t.h2, { fontSize: 28, color: color.onDark, marginTop: 4 }]}>
+                {mmss(split)}
+              </Text>
+            </View>
+            <View style={{ flex: 1, alignItems: 'center', paddingVertical: 16 }}>
+              <Label tone="onDarkMuted" size="sm" style={{ letterSpacing: 1.26 }}>Elapsed</Label>
+              <Text style={[t.h2, { fontSize: 28, color: color.onDark, marginTop: 4 }]}>
+                {mmss(elapsed)}
+              </Text>
+            </View>
+          </View>
+
+          <Text
+            numberOfLines={2}
+            style={[t.bodySm, { fontSize: 15, textAlign: 'center', color: color.onDarkSoft, marginTop: 16 }]}
+          >
+            {where}
+          </Text>
+        </View>
+
+        <View style={{ paddingHorizontal: space.gutter, paddingBottom: Math.max(bottomInset, 24) }}>
+          <ActionButton size="lg" label="Resume" onPress={onResume} />
+          <ActionButton
+            variant="outlineDark" arrow={null} label="End workout"
+            onPress={onEnd}
+            style={{ marginTop: 10, paddingVertical: 19 }}
+          />
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
 }
 
 export default function ActiveScreen() {
@@ -113,6 +349,28 @@ export default function ActiveScreen() {
   })();
 
   const entry = state.entries[index] ?? {};
+
+  /**
+   * A timed rest counts DOWN and ends itself. It used to show its length as a
+   * fixed number above a clock counting up, and wait for a tap — so the rest
+   * was over whenever the athlete happened to look, and the next repeat started
+   * from wherever they were standing. Moving time, so a pause holds it too.
+   */
+  const restSeconds = step.rest && step.duration_seconds ? step.duration_seconds : null;
+  const restRemaining = restSeconds != null ? Math.max(0, restSeconds - splitSeconds) : null;
+  const upNext = !isLast ? steps[index + 1] : null;
+  /** "0.62 mi" under a run's metres, for a treadmill or watch counting miles. */
+  const miles = step.runs && step.prescription_type === 'distance' && !step.rest
+    ? runMiles(step.quantity, step.quantity_unit)
+    : null;
+
+  const togglePause = () => {
+    // Heavier going in than the old selection tick: stopping the clock is a
+    // state change the athlete should feel, not a toggle they brushed.
+    if (isPaused) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    else Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    dispatch({ type: 'toggle_pause' });
+  };
 
   /**
    * Runs only, and only work that is timed or measured: a run prescribed by
@@ -284,22 +542,43 @@ export default function ActiveScreen() {
           </View>
         </Pressable>
 
-        {isPaused && (
-          <View style={{ alignItems: 'center', paddingTop: 14 }}>
-            <View style={{ backgroundColor: color.onDark, paddingVertical: 8, paddingHorizontal: 14 }}>
-              <Text style={[t.labelSm, { fontSize: 11, letterSpacing: 1.54, color: color.ink }]}>
-                Paused
-              </Text>
-            </View>
-          </View>
-        )}
-
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.gutter }}>
           <Text style={[t.eyebrow, { color: color.salmon }]}>{step.kind}</Text>
-          <Text style={[t.stepQty, numeralTrim.stepQty, { color: color.onDark, marginTop: 1 }]}>
-            {step.qty}
+          <Text
+            accessibilityLabel={restRemaining != null ? `Rest, ${mmss(restRemaining)} left` : undefined}
+            style={[t.stepQty, numeralTrim.stepQty, {
+              color: restRemaining != null && restRemaining <= 3 ? color.salmon : color.onDark,
+              marginTop: 1,
+            }]}
+          >
+            {restRemaining != null ? mmss(restRemaining) : step.qty}
           </Text>
+          {/* Second to the metres, not instead of them: the session is written,
+              and raced, in metric. */}
+          {miles ? (
+            <Text style={[t.h2, { fontSize: 20, color: color.muted3, marginTop: 2 }]}>
+              {miles}
+            </Text>
+          ) : null}
           <Text style={[t.h2, { fontSize: 26, color: color.onDarkSoft }]}>{step.label}</Text>
+
+          {/* The transition: what the rest is resting FOR. Without it the
+              athlete spends the end of every rest opening the session list to
+              find out whether they are running or skiing next. */}
+          {step.rest && upNext ? (
+            <View style={{
+              marginTop: 14, paddingTop: 12,
+              borderTopWidth: 1, borderTopColor: color.ruleDark,
+            }}>
+              <Label tone="onDarkMuted" size="sm" style={{ letterSpacing: 1.26 }}>Up next</Label>
+              <Text style={[t.h2, { fontSize: 22, color: color.onDark, marginTop: 2 }]}>
+                {upNext.qty} · {upNext.label}
+              </Text>
+              <Text style={[t.meta, { fontSize: 13, color: color.muted3, marginTop: 2 }]}>
+                {upNext.phase}
+              </Text>
+            </View>
+          ) : null}
 
           {/* Only on a working set, and never on rest. Placed directly under the
               movement because during a set it is the thing the athlete came here
@@ -441,16 +720,21 @@ export default function ActiveScreen() {
         <View style={{ paddingHorizontal: space.gutter, paddingBottom: Math.max(insets.bottom, 24) }}>
           <ActionButton
             size="lg"
-            label={isLast ? 'Finish' : 'Next'}
+            label={isLast ? 'Finish' : step.rest ? 'Skip rest' : 'Next'}
             onPress={complete}
           />
+          {restRemaining != null ? (
+            <RestCue
+              key={index}
+              remaining={restRemaining}
+              running={state.status === 'active_block' && !state.counting_in}
+              onUp={complete}
+            />
+          ) : null}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
             <ActionButton
-              variant="outlineDark" arrow={null} label={isPaused ? 'Resume' : 'Pause'}
-              onPress={() => {
-                Haptics.selectionAsync();
-                dispatch({ type: 'toggle_pause' });
-              }}
+              variant="outlineDark" arrow={null} label="Pause"
+              onPress={togglePause}
               style={{ flex: 1, paddingVertical: 19 }}
             />
             <ActionButton
@@ -461,6 +745,27 @@ export default function ActiveScreen() {
           </View>
         </View>
       </Pressable>
+
+      {isPaused ? (
+        <PausedOverlay
+          elapsed={state.elapsed_seconds}
+          split={splitSeconds}
+          where={`${step.phase} · ${step.qty} ${step.label}`}
+          bottomInset={insets.bottom}
+          onResume={togglePause}
+          onEnd={() => setEndPrompt(true)}
+        />
+      ) : null}
+
+      {/* Over the player rather than instead of it, so Go reveals a screen
+          that is already laid out. The clock underneath is held at 0:00 by the
+          store until this ends (`counting_in`). */}
+      {state.counting_in ? (
+        <CountIn
+          firstUp={`First up · ${steps[0].qty} ${steps[0].label}`}
+          onDone={() => dispatch({ type: 'count_in_done' })}
+        />
+      ) : null}
 
       {/* The whole session, with the athlete's place in it.
           

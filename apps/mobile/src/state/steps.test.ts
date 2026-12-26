@@ -10,7 +10,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildSteps, formatPrescription } from './steps.ts';
+import { buildSteps, formatPrescription, suggestedRoundRest } from './steps.ts';
 import type { Recommendation } from '@pivot/engine';
 
 function rec(exercises: any[], over: Partial<any> = {}): Recommendation {
@@ -235,5 +235,62 @@ describe('Per-side expansion', () => {
     assert.deepEqual([...new Set(work.map(s => s.side_number))], [undefined]);
     assert.equal(work[0].label, 'Back Squat');
     assert.equal(work[0].phase, 'SET 1 / 4');
+  });
+});
+
+describe('Recovery between rounds', () => {
+  const run = (over: any = {}) => ({
+    exercise_id: 'ex_run', sequence_order: 1, prescription_type: 'distance',
+    quantity: 1000, quantity_unit: 'm', intensity_note: 'RPE 6-7', ...over,
+  });
+  const block = (exercises: any[], over: any = {}) => ({
+    id: 'b', block_order: 0, block_type: 'rounds', title: 'Main',
+    instructions: '1 km repeats', rounds: 4, rest_seconds: null, exercises, ...over,
+  }) as any;
+
+  test('1 km repeats with no authored rest get a recovery between each, not after the last', () => {
+    const steps = buildSteps(rec([run()], { block_type: 'rounds', instructions: '1 km repeats', rounds: 4 }));
+    assert.deepEqual(steps.map(s => (s.rest ? 'rest' : 'run')),
+      ['run', 'rest', 'run', 'rest', 'run', 'rest', 'run']);
+    const rest = steps[1];
+    assert.equal(rest.duration_seconds, 120);
+    assert.equal(rest.qty, '2:00');
+    assert.match(rest.note, /Suggested/);
+  });
+
+  test('authored rest wins, and renders as minutes and seconds', () => {
+    const steps = buildSteps(rec([run()], { rounds: 3, rest_seconds: 90 }));
+    const rest = steps.find(s => s.rest)!;
+    assert.equal(rest.duration_seconds, 90);
+    assert.equal(rest.qty, '1:30', 'not "0:90"');
+    assert.doesNotMatch(rest.note, /Suggested/);
+  });
+
+  test('short repeats get a short rest, floored so a stride still has a walk back', () => {
+    assert.equal(suggestedRoundRest(block([run({ exercise_id: 'ex_skierg', quantity: 250 })])), 45);
+    assert.equal(suggestedRoundRest(block([run({
+      prescription_type: 'duration', quantity: 20, quantity_unit: 's',
+    })])), 45);
+  });
+
+  test('a circuit of stations gets a reset between rounds', () => {
+    assert.equal(suggestedRoundRest(block([
+      run({ quantity: 600 }),
+      { exercise_id: 'ex_wall_ball', sequence_order: 2, prescription_type: 'reps', quantity: 15, quantity_unit: 'reps' },
+    ], { instructions: 'Creative hybrid' })), 60);
+  });
+
+  test('structures whose recovery is built in get none', () => {
+    assert.equal(suggestedRoundRest(block([run()], { instructions: 'Every minute on the minute' })), null);
+    assert.equal(suggestedRoundRest(block([run()], { instructions: 'Record total time and loads.' })), null);
+    assert.equal(suggestedRoundRest(block([
+      run({ prescription_type: 'duration', quantity: 2, quantity_unit: 'min' }),
+      run({ exercise_id: 'ex_incline_walk', prescription_type: 'duration', quantity: 1, quantity_unit: 'min' }),
+    ])), null, 'run/walk: the walk is the rest');
+    assert.equal(suggestedRoundRest(block([
+      run({ prescription_type: 'duration', quantity: 3, quantity_unit: 'min' }),
+      run({ prescription_type: 'duration', quantity: 2, quantity_unit: 'min' }),
+    ])), null, 'a work/recovery pair of the same movement');
+    assert.equal(suggestedRoundRest(block([run()], { rounds: 1 })), null);
   });
 });

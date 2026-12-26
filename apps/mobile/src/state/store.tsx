@@ -183,6 +183,19 @@ interface State {
   step_seconds: number[];
   session_rpe: number | null;
   ended_early: boolean;
+  /**
+   * True from Start until the player's count-in ends.
+   *
+   * Start is tapped with the phone in hand, and the first station is not on
+   * the phone: the athlete still has to set it down and get on the rower. A
+   * clock that started on the tap charged that walk to the first split. While
+   * this holds, `tick` is refused, so the session and its first split both
+   * begin at 0:00 when the count-in says go.
+   *
+   * Not persisted. A session restored after a crash is resumed, not started,
+   * and so does not count in again.
+   */
+  counting_in: boolean;
 
   /**
    * The session finished on this device, held so the optimistic "completed
@@ -276,6 +289,7 @@ const initialState: State = {
   entries: {},
   session_rpe: null,
   ended_early: false,
+  counting_in: false,
   completed_client_id: null,
   completed_on: null,
   performed: null,
@@ -339,6 +353,7 @@ type Action =
   | { type: 'session_opened'; session_id: string; revision: number }
   | { type: 'next_step'; total: number; local_date: string }
   | { type: 'tick' }
+  | { type: 'count_in_done' }
   | { type: 'toggle_pause' }
   | { type: 'end_and_save'; local_date: string }
   | { type: 'end_and_discard' }
@@ -434,7 +449,7 @@ function reducer(s: State, a: Action): State {
     case 'start_workout':
       return {
         ...s, status: 'active_block', step_index: 0, elapsed_seconds: 0,
-        step_seconds: [], entries: {}, ended_early: false,
+        step_seconds: [], entries: {}, ended_early: false, counting_in: true,
         // Cleared here rather than on finish: the id belongs to the session
         // being performed, and a new one starts without the last one's row.
         session_id: null, session_revision: 0,
@@ -474,6 +489,7 @@ function reducer(s: State, a: Action): State {
         entries: r.entries,
         session_rpe: r.session_rpe,
         ended_early: r.ended_early,
+        counting_in: false,
         session_id: r.session_id,
         session_revision: r.session_revision,
         client_session_id: r.client_session_id,
@@ -497,13 +513,15 @@ function reducer(s: State, a: Action): State {
       };
     }
     case 'tick': {
-      if (s.status !== 'active_block') return s;
+      if (s.status !== 'active_block' || s.counting_in) return s;
       // The tick lands on whichever step is open, so a paused clock stops
       // counting against it as well as against the session.
       const step_seconds = [...s.step_seconds];
       step_seconds[s.step_index] = (step_seconds[s.step_index] ?? 0) + 1;
       return { ...s, elapsed_seconds: s.elapsed_seconds + 1, step_seconds };
     }
+    case 'count_in_done':
+      return s.counting_in ? { ...s, counting_in: false } : s;
     case 'next_step':
       return s.step_index >= a.total - 1
         ? {
@@ -523,14 +541,14 @@ function reducer(s: State, a: Action): State {
       // Nothing was performed either, so the record of it goes with the rest.
       return {
         ...s, status: 'ready', step_index: 0, elapsed_seconds: 0,
-        step_seconds: [], entries: {}, performed: null,
+        step_seconds: [], entries: {}, performed: null, counting_in: false,
       };
     case 'set_rpe':
       return { ...s, session_rpe: a.rpe };
     case 'back_to_today':
       return {
         ...s, status: 'ready', step_index: 0, elapsed_seconds: 0, step_seconds: [],
-        entries: {}, session_rpe: null, session_id: null, session_revision: 0,
+        entries: {}, session_rpe: null, counting_in: false, session_id: null, session_revision: 0,
         /**
          * The override is spent. It meant "this is what I am doing today", and
          * today's session is now finished — left standing it kept forcing the
@@ -1362,7 +1380,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const plannable = TEMPLATES.filter(t => (t.workout_role ?? 'primary') === 'primary');
     const queued = today?.week?.queue ?? [];
     if (!queued.length) return plannable;
-    const ids = new Set<string>(queued.map(q => q.template_id));
+    // What is already done this week is not a candidate again: the same rule
+    // as the server's (`today-candidates.ts`), so an adapted session cannot
+    // put back the workout the athlete finished yesterday.
+    const done = new Set((today?.week?.completed ?? []).map(c => c.template_id));
+    const ids = new Set<string>(queued
+      .filter(q => q.state !== 'completed' && q.state !== 'skipped' && !done.has(q.template_id))
+      .map(q => q.template_id));
     if (today?.recommendation?.template?.id) ids.add(today.recommendation.template.id);
     const inPlan = plannable.filter(t => ids.has(t.id));
     // A queue naming templates this build does not carry would otherwise leave

@@ -135,3 +135,23 @@ export function deltaWords(args: {
     bad: (diff > 0) !== (goodWhen === 'up'),
   };
 }
+
+const METRES_PER_MILE = 1609.344;
+
+/**
+ * A run distance in miles, for the athlete whose treadmill or watch counts
+ * them: 1000 m → "0.62 mi", 800 m → "0.5 mi".
+ *
+ * Runs only, and display only. The prescription stays metric — HYROX is run
+ * in kilometres, and the ergs only show metres — so this is a second line
+ * under the authored number, never a replacement for it. Two decimals because
+ * that is what a treadmill shows. Null for anything that is not metres or
+ * kilometres, rather than a guess.
+ */
+export function runMiles(quantity: number, unit: string): string | null {
+  const u = unit.trim().toLowerCase();
+  const metres = u === 'm' ? quantity : u === 'km' ? quantity * 1000 : null;
+  if (metres == null || !Number.isFinite(metres) || metres <= 0) return null;
+  const miles = Math.round((metres / METRES_PER_MILE) * 100) / 100;
+  return `${miles} mi`;
+}

@@ -23,6 +23,7 @@ import {
   CLAIMABLE_STATES, ensureWeekQueue, replanWeekQueue, writeWeekReplan, type QueueItem,
 } from '../_shared/queue.ts';
 import { pickOpportunities } from '../_shared/opportunities.ts';
+import { todayCandidateTiers } from '../_shared/today-candidates.ts';
 import { checkEligibility } from '../../../packages/engine/src/guardrails.ts';
 
 Deno.serve(async (req) => {
@@ -84,8 +85,6 @@ Deno.serve(async (req) => {
       capability_needs: state.capability_needs,
       perceived_weaknesses: state.perceived_weaknesses,
     };
-
-    const decision = recommend(input, content.exercises);
 
     /**
      * The week's queue, filled on first sight.
@@ -157,6 +156,30 @@ Deno.serve(async (req) => {
         await captureFailure(err, 500, { fn: 'today:week-repair' });
       }
     }
+
+    /**
+     * Today's session, from the week first (`today-candidates.ts`).
+     *
+     * Decided after the queue is filled and repaired rather than before, so it
+     * chooses from the week as it now stands. The first tier that yields a
+     * session wins; if none does, the last tier's answer stands, since it
+     * looked at the most and its rationale says so.
+     */
+    const tiers = todayCandidateTiers({
+      library: content.candidates,
+      queue: queueItems as QueueItem[],
+      completedTemplateIds: new Set(
+        state.completed_this_week.map((s: any) => s.template_id)),
+    });
+    let decisionInput: EngineInput = input;
+    let decision: ReturnType<typeof recommend> | null = null;
+    for (const candidates of tiers) {
+      decisionInput = { ...input, candidates };
+      decision = recommend(decisionInput, content.exercises);
+      if (decision.kind === 'session') break;
+    }
+    // An empty library leaves no tiers; the engine still answers, with no_session.
+    if (!decision) decision = recommend(input, content.exercises);
 
     // Readiness and the stats behind it, computed from stored history by the
     // same helper Coach narrates from — so the sentence and the number cannot
@@ -322,7 +345,7 @@ Deno.serve(async (req) => {
       user_id: user.id,
       selected_template_id: decision.kind === 'session' ? decision.template.id : null,
       selected_variant: decision.kind === 'session' ? decision.variant.variant_code : null,
-      inputs_json: auditInputs(input),
+      inputs_json: auditInputs(decisionInput),
       reason_codes: decision.reason_codes,
       rationale: decision.rationale,
       engine_version: ENGINE_VERSION,
