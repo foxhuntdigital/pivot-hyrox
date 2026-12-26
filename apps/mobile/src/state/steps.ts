@@ -137,7 +137,10 @@ export function formatQuantity(
         const total = Math.round(quantity * 60);
         return { text: `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`, seconds: total };
       }
-      return { text: `${quantity} ${unit}`, seconds: unit.startsWith('sec') ? quantity : null };
+      // 's' as well as 'sec'/'seconds': 132 of the library's timed rows are
+      // written '45s', and reading only 'sec' left every one of them untimed,
+      // so the player had no clock to count down.
+      return { text: `${quantity} ${unit}`, seconds: /^s(ec(ond)?s?)?$/i.test(unit.trim()) ? quantity : null };
     }
     case 'distance':
       return { text: `${quantity % 1 === 0 ? quantity : quantity.toFixed(0)} ${unit}`, seconds: null };

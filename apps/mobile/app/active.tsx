@@ -152,14 +152,15 @@ function CountIn({ firstUp, onDone }: { firstUp: string; onDone: () => void }) {
 }
 
 /**
- * Ends a rest when its time is up, with a tick on each of the last three
- * seconds so the athlete can be looking at the floor and still know.
+ * Ends a timed step when its time is up — a rest, or a timed effort — with a
+ * tick on each of the last three seconds so the athlete can be looking at the
+ * floor, or at a treadmill console, and still know.
  *
  * A component rather than a hook in the screen because the screen returns
  * early before its steps exist, and an effect after that return would change
- * the hook order. Keyed by step index, so each rest fires at most once.
+ * the hook order. Keyed by step index, so each step fires at most once.
  */
-function RestCue({ remaining, running, onUp }: {
+function TimerCue({ remaining, running, onUp }: {
   remaining: number; running: boolean; onUp: () => void;
 }) {
   const fired = useRef(false);
@@ -351,13 +352,19 @@ export default function ActiveScreen() {
   const entry = state.entries[index] ?? {};
 
   /**
-   * A timed rest counts DOWN and ends itself. It used to show its length as a
-   * fixed number above a clock counting up, and wait for a tap — so the rest
-   * was over whenever the athlete happened to look, and the next repeat started
-   * from wherever they were standing. Moving time, so a pause holds it too.
+   * A timed step counts DOWN and ends itself: a rest, and a timed effort — a
+   * 6:00 tempo, a 2:00 incline rep, a 30 s plank side. Either used to show its
+   * length as a fixed number above a clock counting up, and wait for a tap, so
+   * the effort was over whenever the athlete happened to look at the phone,
+   * which mid-interval is exactly when they are not. Moving time, so a pause
+   * holds it too.
+   *
+   * The last step is the exception: it counts down and holds at 0:00 rather
+   * than finishing itself. Finishing opens the summary and asks how it felt,
+   * which is the athlete's to start — not something to land on mid-cooldown.
    */
-  const restSeconds = step.rest && step.duration_seconds ? step.duration_seconds : null;
-  const restRemaining = restSeconds != null ? Math.max(0, restSeconds - splitSeconds) : null;
+  const timedSeconds = step.duration_seconds && step.duration_seconds > 0 ? step.duration_seconds : null;
+  const remaining = timedSeconds != null ? Math.max(0, timedSeconds - splitSeconds) : null;
   const upNext = !isLast ? steps[index + 1] : null;
   /** "0.62 mi" under a run's metres, for a treadmill or watch counting miles. */
   const miles = step.runs && step.prescription_type === 'distance' && !step.rest
@@ -545,14 +552,21 @@ export default function ActiveScreen() {
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.gutter }}>
           <Text style={[t.eyebrow, { color: color.salmon }]}>{step.kind}</Text>
           <Text
-            accessibilityLabel={restRemaining != null ? `Rest, ${mmss(restRemaining)} left` : undefined}
+            accessibilityLabel={remaining != null
+              ? `${step.rest ? 'Rest, ' : ''}${mmss(remaining)} left` : undefined}
             style={[t.stepQty, numeralTrim.stepQty, {
-              color: restRemaining != null && restRemaining <= 3 ? color.salmon : color.onDark,
+              color: remaining != null && remaining <= 3 ? color.salmon : color.onDark,
               marginTop: 1,
             }]}
           >
-            {restRemaining != null ? mmss(restRemaining) : step.qty}
+            {remaining != null ? mmss(remaining) : step.qty}
           </Text>
+          {/* What was asked, once the headline is the time left: "of 6:00". */}
+          {remaining != null && !step.rest ? (
+            <Text style={[t.h2, { fontSize: 20, color: color.muted3, marginTop: 2 }]}>
+              of {mmss(timedSeconds!)}
+            </Text>
+          ) : null}
           {/* Second to the metres, not instead of them: the session is written,
               and raced, in metric. */}
           {miles ? (
@@ -723,12 +737,20 @@ export default function ActiveScreen() {
             label={isLast ? 'Finish' : step.rest ? 'Skip rest' : 'Next'}
             onPress={complete}
           />
-          {restRemaining != null ? (
-            <RestCue
+          {remaining != null ? (
+            <TimerCue
               key={index}
-              remaining={restRemaining}
+              remaining={remaining}
               running={state.status === 'active_block' && !state.counting_in}
-              onUp={complete}
+              onUp={isLast
+                ? () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+                : () => {
+                    // A speed half-typed on the run that just ended is already
+                    // saved (it dispatches per keystroke); the pad is not
+                    // wanted on the next step.
+                    Keyboard.dismiss();
+                    complete();
+                  }}
             />
           ) : null}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>

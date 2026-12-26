@@ -294,3 +294,29 @@ describe('Recovery between rounds', () => {
     assert.equal(suggestedRoundRest(block([run()], { rounds: 1 })), null);
   });
 });
+
+describe('Timed steps', () => {
+  const timed = (quantity: number, unit: string) => buildSteps(rec([{
+    exercise_id: 'ex_incline_walk', sequence_order: 1, prescription_type: 'duration',
+    quantity, quantity_unit: unit, intensity_note: 'easy',
+  }]))[0];
+
+  test('every spelling of seconds in the library gives the step a clock', () => {
+    assert.equal(timed(45, 's').duration_seconds, 45);
+    assert.equal(timed(30, 'sec').duration_seconds, 30);
+    assert.equal(timed(20, 'seconds').duration_seconds, 20);
+  });
+
+  test('minutes too, and a unit that is not time stays untimed', () => {
+    assert.equal(timed(6, 'min').duration_seconds, 360);
+    assert.equal(timed(10, 'cal').duration_seconds, null);
+  });
+
+  test('per-side holds are timed one side at a time', () => {
+    const steps = buildSteps(rec([{
+      exercise_id: 'ex_side_plank', sequence_order: 1, prescription_type: 'duration',
+      quantity: 30, quantity_unit: 'sec/side', intensity_note: '',
+    }]));
+    assert.deepEqual(steps.map(s => s.duration_seconds), [30, 30]);
+  });
+});
