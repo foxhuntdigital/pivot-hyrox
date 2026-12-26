@@ -38,6 +38,16 @@ export interface Step {
   quantity_unit: string;
   /** Rest steps are structure, not work: they are never logged. */
   rest: boolean;
+  /**
+   * A run: the movement's modality is `running`. Only runs offer a treadmill
+   * speed. Running drills are technique work and don't count.
+   */
+  runs?: boolean;
+  /**
+   * The pace suggested for this run, in seconds per km. Absent until pace
+   * targets are served; the screen then shows the authored RPE alone.
+   */
+  target_pace_seconds_per_km?: number | null;
 
   /* --- unilateral work ------------------------------------------------------
      A prescription authored per side ('x10/leg', '30 sec/side') is TWO efforts,
@@ -285,7 +295,14 @@ export function suggestedRoundRest(block: WorkoutBlock): number | null {
   return 60;
 }
 
-export function buildSteps(rec: Recommendation, nameOf: NameLookup = () => undefined): Step[] {
+/** Whether an exercise is a run. Injected for the same reason as `NameLookup`. */
+export type RunLookup = (exerciseId: string) => boolean;
+
+export function buildSteps(
+  rec: Recommendation,
+  nameOf: NameLookup = () => undefined,
+  isRun: RunLookup = () => false,
+): Step[] {
   const steps: Step[] = [];
   const intensity = rec.template.intensity_target ?? 'RPE 6';
 
@@ -333,6 +350,7 @@ export function buildSteps(rec: Recommendation, nameOf: NameLookup = () => undef
           quantity: be.quantity,
           quantity_unit: be.quantity_unit,
           rest: false,
+          ...(isRun(be.exercise_id) ? { runs: true } : {}),
           ...(side ? { side_number: side, side_count: 2 } : {}),
         });
         const common = commonFor(null);
@@ -388,6 +406,7 @@ export function buildSteps(rec: Recommendation, nameOf: NameLookup = () => undef
                 quantity_unit: 'seconds',
                 exercise_id: '',
                 rest: true,
+                runs: false,
               });
             }
           }

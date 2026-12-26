@@ -45,7 +45,7 @@ create trigger release_abandoned_queue_item
   execute function public.release_abandoned_queue_item();
 
 comment on function public.release_abandoned_queue_item() is
-  'Returns an in_progress queue item to queued when the session holding it is abandoned (0028).';
+  'Returns an in_progress queue item to queued when the session holding it is abandoned (0030).';
 
 -- The items already stuck. `in_progress` with nothing performing it: every
 -- session that claimed it was abandoned, or was left open past the 12-hour

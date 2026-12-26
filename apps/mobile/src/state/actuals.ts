@@ -7,6 +7,9 @@
  * is what lets it be tested directly.
  */
 import type { Step } from './steps.ts';
+import {
+  paceFromSpeed, plausibleSpeed, type RunSurface, type SpeedUnit,
+} from '../lib/speed.ts';
 
 /** One block's outcome, as `session_blocks` records it. */
 export interface BlockActual {
@@ -46,6 +49,17 @@ export interface SetEntry {
    */
   distance_meters?: number | null;
   seconds?: number | null;
+  /**
+   * The belt speed for this one run, in `speed_unit`. Optional: an outdoor run
+   * has none, and a treadmill run logged without one keeps the timer's pace.
+   */
+  speed?: number | null;
+  speed_unit?: SpeedUnit;
+  /**
+   * Set on the step where the athlete flipped Treadmill / Outdoor. Every later
+   * run follows it until it is flipped again (`surfaceAt`).
+   */
+  surface?: RunSurface;
 }
 
 /** Entered values by step index. Steps with no entry are absent, not empty. */
@@ -83,6 +97,12 @@ export interface CardioActual {
   duration_seconds: number | null;
   distance_meters: number | null;
   rpe?: number | null;
+  /** Belt speed and its unit, both or neither. */
+  treadmill_speed?: number | null;
+  speed_unit?: SpeedUnit | null;
+  surface?: RunSurface | null;
+  /** The pace the screen suggested for this run, when it showed one. */
+  target_pace_seconds_per_km?: number | null;
   /**
    * Where the numbers came from. Unlike a set, the default here is a real
    * measurement: a distance step is timed by the player whether or not anyone
@@ -107,9 +127,47 @@ function entered(v: number | null | undefined): number | null {
 function meters(quantity: number, unit: string): number | null {
   const u = unit.toLowerCase();
   if (u.startsWith('km')) return quantity * 1000;
-  if (u.startsWith('m')) return quantity;
+  // Miles before metres: 'mi' also starts with 'm', and checked the other way
+  // round a one-mile run was stored as one metre.
   if (u.startsWith('mi')) return quantity * 1609.34;
+  if (u.startsWith('m')) return quantity;
   return null;
+}
+
+/**
+ * The surface a run was on: the nearest choice at or before it.
+ *
+ * The Treadmill / Outdoor switch is flipped once, on whichever run the athlete
+ * is on, and holds for the rest of the session. Storing it on that one step,
+ * rather than copying it onto every later one, keeps a flip-and-flip-back
+ * mid-session exact: each run reads the last choice made before it.
+ */
+export function surfaceAt(
+  steps: Step[], entries: SetEntries, index: number, fallback: RunSurface | null,
+): RunSurface | null {
+  for (let i = Math.min(index, steps.length - 1); i >= 0; i--) {
+    const chosen = entries[i]?.surface;
+    if (chosen) return chosen;
+  }
+  return fallback;
+}
+
+/**
+ * The speed entered for a run, kept only if a belt could have been set to it,
+ * and only on a treadmill. An outdoor run that still carries a speed from
+ * before the switch was flipped has no belt to have read it from.
+ */
+function beltSpeed(entry: SetEntry, surface: RunSurface | null):
+  { speed: number; unit: SpeedUnit } | null {
+  if (surface === 'outdoor') return null;
+  const unit = entry.speed_unit ?? 'mph';
+  const speed = plausibleSpeed(entry.speed, unit);
+  return speed === null ? null : { speed, unit };
+}
+
+export interface LogOptions {
+  /** The surface a run is on when nothing in this session says otherwise. */
+  surface?: RunSurface | null;
 }
 
 /**
@@ -136,6 +194,7 @@ export function buildLogs(
   completedCount: number,
   finishedAt: Date = new Date(),
   entries: SetEntries = {},
+  options: LogOptions = {},
 ): SessionActuals {
   const done = steps.slice(0, Math.max(0, completedCount));
   const blocks = new Map<number, BlockActual>();
@@ -219,16 +278,23 @@ export function buildLogs(
         // Distance prescribed, duration measured — a real pace, because the
         // clock ran and the tap says the distance was covered. A correction
         // replaces either half: the athlete knows what the treadmill said.
+        //
+        // On a treadmill the belt speed is better still: the timer includes
+        // stepping on and off, and the speed is what the athlete actually ran.
+        // The server derives the pace from it (migration 0028).
         const entry = entries[i] ?? {};
         const correctedDistance = entered(entry.distance_meters);
         const correctedSeconds = entered(entry.seconds);
+        const run = runFields(steps, entries, i, step, entry, options);
         cardio_logs.push({
           block_order: step.block_order,
           exercise_id: step.exercise_id,
           duration_seconds: correctedSeconds ?? (seconds || null),
           distance_meters: correctedDistance ?? meters(step.quantity, step.quantity_unit),
           rpe: entered(entry.rpe),
-          source: (correctedDistance !== null || correctedSeconds !== null) ? 'manual' : 'timer',
+          ...run.fields,
+          source: (correctedDistance !== null || correctedSeconds !== null || run.typed)
+            ? 'manual' : 'timer',
         });
         break;
       }
@@ -237,16 +303,26 @@ export function buildLogs(
         // Time is known, distance is not. Logged without one rather than with
         // an estimate, which is what keeps it out of any pace claim — unless
         // the athlete supplies the distance, which makes the pace real.
+        //
+        // A belt speed supplies the distance too: a timed run at a known
+        // speed covered a known distance, so the pace is real.
         const entry = entries[i] ?? {};
         const correctedDistance = entered(entry.distance_meters);
         const correctedSeconds = entered(entry.seconds);
+        const duration = correctedSeconds ?? (seconds || step.duration_seconds);
+        const run = runFields(steps, entries, i, step, entry, options);
+        const beltDistance = run.belt && duration
+          ? Math.round((duration / paceFromSpeed(run.belt.speed, run.belt.unit)) * 1000)
+          : null;
         cardio_logs.push({
           block_order: step.block_order,
           exercise_id: step.exercise_id,
-          duration_seconds: correctedSeconds ?? (seconds || step.duration_seconds),
-          distance_meters: correctedDistance,
+          duration_seconds: duration,
+          distance_meters: correctedDistance ?? beltDistance,
           rpe: entered(entry.rpe),
-          source: (correctedDistance !== null || correctedSeconds !== null) ? 'manual' : 'timer',
+          ...run.fields,
+          source: (correctedDistance !== null || correctedSeconds !== null || run.typed)
+            ? 'manual' : 'timer',
         });
         break;
       }
@@ -256,4 +332,34 @@ export function buildLogs(
   }
 
   return { blocks: [...blocks.values()], set_logs, cardio_logs };
+}
+
+/**
+ * The running-only fields of a cardio row: belt speed, surface and target.
+ *
+ * Absent from rows that are not runs, so a row or a ski erg is written exactly
+ * as it was before treadmill speed existed.
+ */
+function runFields(
+  steps: Step[], entries: SetEntries, i: number, step: Step, entry: SetEntry,
+  options: LogOptions,
+): {
+  fields: Partial<CardioActual>;
+  belt: { speed: number; unit: SpeedUnit } | null;
+  typed: boolean;
+} {
+  if (!step.runs) return { fields: {}, belt: null, typed: false };
+  const surface = surfaceAt(steps, entries, i, options.surface ?? null);
+  const belt = beltSpeed(entry, surface);
+  return {
+    fields: {
+      treadmill_speed: belt?.speed ?? null,
+      speed_unit: belt?.unit ?? null,
+      // A speed means a belt, whatever the switch said.
+      surface: belt ? 'treadmill' : surface,
+      target_pace_seconds_per_km: step.target_pace_seconds_per_km ?? null,
+    },
+    belt,
+    typed: belt !== null,
+  };
 }

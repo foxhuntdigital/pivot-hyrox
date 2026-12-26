@@ -396,7 +396,7 @@ async function claimQueueItem(
 /**
  * An item left `in_progress` by a session nobody is performing any more.
  *
- * A discard gives its item back (migration 0028), but a session can also just
+ * A discard gives its item back (migration 0030), but a session can also just
  * stop: the app killed mid-workout and never reopened, or a discard whose
  * write never landed. That session stays open, the item stays `in_progress`,
  * and without this the next Start of the same workout claimed nothing — the

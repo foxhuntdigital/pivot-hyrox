@@ -10,7 +10,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildLogs } from './actuals.ts';
+import { buildLogs, surfaceAt } from './actuals.ts';
 import type { Step } from './steps.ts';
 
 const AT = new Date('2026-03-01T10:00:00.000Z');
@@ -310,5 +310,78 @@ describe('Session actuals', () => {
     assert.equal(logs.cardio_logs.length, 2);
     assert.deepEqual(logs.cardio_logs.map(l => l.duration_seconds), [31, 27],
       'the clock that actually ran on each side, not the prescription twice');
+  });
+
+  describe('treadmill speed', () => {
+    const rep = (over: Partial<Step> = {}) => step({
+      label: 'Run', exercise_id: 'ex_run', prescription_type: 'distance',
+      quantity: 1, quantity_unit: 'km', runs: true, ...over,
+    });
+
+    test('each rep keeps its own speed', () => {
+      // Speeds differ between reps, so one session-wide speed would be wrong.
+      const logs = buildLogs([rep(), rep(), rep()], [350, 340, 360], 3, AT, {
+        0: { speed: 6.5, speed_unit: 'mph', surface: 'treadmill' },
+        1: { speed: 6.8, speed_unit: 'mph' },
+      });
+      assert.deepEqual(logs.cardio_logs.map(l => l.treadmill_speed), [6.5, 6.8, null]);
+      assert.deepEqual(logs.cardio_logs.map(l => l.speed_unit), ['mph', 'mph', null]);
+      assert.deepEqual(logs.cardio_logs.map(l => l.source), ['manual', 'manual', 'timer'],
+        'a typed speed is evidence; a rep with none is still a timed rep');
+      assert.deepEqual(logs.cardio_logs.map(l => l.surface),
+        ['treadmill', 'treadmill', 'treadmill'], 'the switch holds for later reps');
+    });
+
+    test('an outdoor run records no speed, even one typed before the switch', () => {
+      const logs = buildLogs([rep(), rep()], [290, 295], 2, AT, {
+        0: { surface: 'outdoor', speed: 7 },
+      });
+      assert.deepEqual(logs.cardio_logs.map(l => l.treadmill_speed), [null, null]);
+      assert.deepEqual(logs.cardio_logs.map(l => l.surface), ['outdoor', 'outdoor']);
+      assert.equal(logs.cardio_logs[0].distance_meters, 1000, 'logged exactly as before');
+      assert.equal(logs.cardio_logs[0].duration_seconds, 290);
+    });
+
+    test('a speed no belt runs is dropped, not stored', () => {
+      const logs = buildLogs([rep()], [350], 1, AT, { 0: { speed: 65, speed_unit: 'mph' } });
+      assert.equal(logs.cardio_logs[0].treadmill_speed, null);
+      assert.equal(logs.cardio_logs[0].source, 'timer');
+    });
+
+    test('a timed run at a known speed covered a known distance', () => {
+      // 20 minutes at 12 km/h is 4 km.
+      const tempo = rep({ prescription_type: 'duration', quantity: 20, quantity_unit: 'min',
+        duration_seconds: 1200 });
+      const logs = buildLogs([tempo], [1200], 1, AT, { 0: { speed: 12, speed_unit: 'kmh' } });
+      assert.equal(logs.cardio_logs[0].distance_meters, 4000);
+    });
+
+    test('the session default surface applies until the athlete flips it', () => {
+      const logs = buildLogs([rep(), rep()], [350, 350], 2, AT, { 1: { surface: 'outdoor' } },
+        { surface: 'treadmill' });
+      assert.deepEqual(logs.cardio_logs.map(l => l.surface), ['treadmill', 'outdoor']);
+    });
+
+    test('rows that are not runs carry no running fields', () => {
+      const row = step({ exercise_id: 'ex_row', prescription_type: 'distance',
+        quantity: 500, quantity_unit: 'm' });
+      const logs = buildLogs([row], [100], 1, AT, { 0: { speed: 6.5 } });
+      assert.equal('treadmill_speed' in logs.cardio_logs[0], false);
+    });
+
+    test('surfaceAt reads the last choice at or before a step', () => {
+      const steps = [rep(), rep(), rep()];
+      const entries = { 0: { surface: 'outdoor' as const }, 2: { surface: 'treadmill' as const } };
+      assert.equal(surfaceAt(steps, entries, 1, null), 'outdoor');
+      assert.equal(surfaceAt(steps, entries, 2, null), 'treadmill');
+      assert.equal(surfaceAt(steps, {}, 2, 'treadmill'), 'treadmill');
+    });
+  });
+
+  test('a distance in miles is stored in metres', () => {
+    const mile = step({ exercise_id: 'ex_run', prescription_type: 'distance',
+      quantity: 1, quantity_unit: 'mi' });
+    const logs = buildLogs([mile], [480], 1, AT);
+    assert.equal(Math.round(logs.cardio_logs[0].distance_meters ?? 0), 1609);
   });
 });
