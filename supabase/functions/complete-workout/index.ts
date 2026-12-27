@@ -12,13 +12,14 @@
  * the week's credit — commits with the status change or not at all, so there is
  * no state in which the session reads as completed and the week disagrees.
  */
-import { ENGINE_VERSION } from '../../../packages/engine/src/index.ts';
+import { ENGINE_VERSION, matchesStimulus } from '../../../packages/engine/src/index.ts';
+import { isRunningStimulus, OPTIONAL_STIMULUS } from '../_shared/running.ts';
 import {
   exerciseHistory, loadPerformanceLogs, reducedByVariant,
 } from '../_shared/exercise-history.ts';
 import { cardioReadings, evidenceFromSession } from '../_shared/evidence.ts';
 import {
-  clientFor, corsHeaders, HttpError, json, loadAthleteState, localDate,
+  clientFor, corsHeaders, HttpError, json, loadAthleteState, loadContent, localDate,
   requireEntitlement, requireUser,
 } from '../_shared/context.ts';
 import { captureFailure, captureProblem } from '../_shared/monitoring.ts';
@@ -148,21 +149,49 @@ Deno.serve(async (req) => {
      * work, which inverts what a supplemental is.
      */
     const isSupplemental = (session.workout_role ?? 'primary') === 'supplemental';
-    const stimulus = isSupplemental ? null : (snapshot?.primary_stimulus ?? null);
+    let stimulus = isSupplemental ? null : (snapshot?.primary_stimulus ?? null);
 
     let cycleId: string | null = null;
+    let queued: { weekly_cycle_id: string; stimulus_type: string; track: string | null; label: string | null } | null = null;
     if (stimulus) {
       if (session.queue_item_id) {
         const { data: queueItem } = await db
           .from('session_queue_items')
-          .select('weekly_cycle_id')
+          .select('weekly_cycle_id, stimulus_type, track, label')
           .eq('id', session.queue_item_id)
           .maybeSingle();
+        queued = queueItem ?? null;
         cycleId = queueItem?.weekly_cycle_id ?? null;
       }
-      if (!cycleId) {
+      /**
+       * A running coach week credits the requirement the item was queued for:
+       * the template's own goal (`aerobic_durability` for a Long run) is not a
+       * stimulus such a week asks for. An Optional session credits nothing —
+       * it was never owed, so skipping it leaves the week complete and doing
+       * it does not stand in for anything else.
+       */
+      if (queued && (queued.track || isRunningStimulus(queued.stimulus_type))) {
+        stimulus = queued.label === 'optional' || queued.stimulus_type === OPTIONAL_STIMULUS
+          ? null : queued.stimulus_type;
+      }
+      if (!cycleId && stimulus) {
         const state = await loadAthleteState(db, user.id, today);
         cycleId = state.currentCycle?.id ?? null;
+        /**
+         * Off plan, in a week the running coach planned: the template's goal
+         * names no requirement, so credit the first open one the session
+         * actually serves (a run for a run slot, easy erg work for an erg one).
+         */
+        const reqs = (state.currentCycle?.stimulus_requirements ?? []) as any[];
+        if (stimulus && !reqs.some(r => r.stimulus_type === stimulus)
+            && reqs.some(r => isRunningStimulus(r.stimulus_type))) {
+          const content = await loadContent(db);
+          const tpl = content.templates.find(t => t.id === session.template_id);
+          const open = reqs
+            .filter(r => r.completed_exposures < r.target_exposures)
+            .sort((a, b) => a.priority - b.priority);
+          stimulus = (tpl && open.find(r => matchesStimulus(tpl, r.stimulus_type))?.stimulus_type) ?? stimulus;
+        }
       }
     }
 

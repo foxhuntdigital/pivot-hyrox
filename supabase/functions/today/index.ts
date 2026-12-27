@@ -20,8 +20,12 @@ import { guidanceFor } from '../_shared/guidance.ts';
 import { performanceTrend } from '../_shared/trends.ts';
 import { daysAgo, sessionMinutes } from '../_shared/readiness-history.ts';
 import {
-  CLAIMABLE_STATES, ensureWeekQueue, replanWeekQueue, writeWeekReplan, type QueueItem,
+  CLAIMABLE_STATES, dosedTemplate, ensureWeekQueue, replanWeekQueue, weekLibrary, writeWeekReplan,
+  type QueueItem,
 } from '../_shared/queue.ts';
+import {
+  eligibilityFor, planTracksWeek, runTracksEnabled, swapTrackItemWith,
+} from '../_shared/running-week.ts';
 import { pickOpportunities } from '../_shared/opportunities.ts';
 import { todayCandidateTiers } from '../_shared/today-candidates.ts';
 import { checkEligibility } from '../../../packages/engine/src/guardrails.ts';
@@ -96,7 +100,9 @@ Deno.serve(async (req) => {
      * having to ask for it.
      */
     let queueItems = (state.currentCycle?.session_queue_items ?? []) as any[];
+    const tracks = runTracksEnabled();
     if (state.currentCycle?.id && !queueItems.length) {
+      const rotation = (state.programWeek ?? 1) - 1;
       const planned = await ensureWeekQueue({
         db,
         cycleId: state.currentCycle.id,
@@ -106,14 +112,36 @@ Deno.serve(async (req) => {
         input,
         // Which week of the block, so consecutive weeks open on different
         // families of session.
-        rotation: (state.programWeek ?? 1) - 1,
+        rotation,
+        /**
+         * With running tracks on, the week's runs are the athlete's rungs and
+         * its requirements are rewritten to match (docs/running-coach.md).
+         * Planned against the candidate pool, as the ordinary planner is.
+         */
+        planner: tracks
+          ? async () => (await planTracksWeek({
+              db, userId: user.id, today, state,
+              templates: content.candidates, exercises: content.exercises, input, rotation,
+            })).items
+          : undefined,
       });
       if (planned.length) {
         // Re-read so the payload carries the rows' real ids: the client sends
         // them back to `reshape-week`, which resolves them against the table.
-        const { data } = await db.from('session_queue_items')
-          .select('*').eq('weekly_cycle_id', state.currentCycle.id).order('rank');
+        const [{ data }, { data: reqs }] = await Promise.all([
+          db.from('session_queue_items')
+            .select('*').eq('weekly_cycle_id', state.currentCycle.id).order('rank'),
+          db.from('stimulus_requirements')
+            .select('stimulus_type, target_exposures, completed_exposures, priority')
+            .eq('weekly_cycle_id', state.currentCycle.id),
+        ]);
         queueItems = data ?? [];
+        // The tracks planner rewrote what the week owes; today's decision has
+        // to rank against that, not against the rows read before it ran.
+        if (tracks && reqs) {
+          state.stimulus_requirements = reqs as any;
+          input.stimulus_requirements = reqs as any;
+        }
       }
     }
 
@@ -135,13 +163,18 @@ Deno.serve(async (req) => {
      */
     if (state.currentCycle?.id && queueItems.some(q => CLAIMABLE_STATES.includes(q.state))) {
       try {
+        const repairInput = { ...input, symptom_flags: [] };
         const replan = replanWeekQueue({
           items: queueItems as QueueItem[],
           requirements: state.stimulus_requirements,
           templates: content.templates,
           exercises: content.exercises,
-          input: { ...input, symptom_flags: [] },
+          input: repairInput,
           rotation: (state.programWeek ?? 1) - 1,
+          // A run that can no longer be done keeps its rung and dose.
+          swapTrackItem: swapTrackItemWith(
+            eligibilityFor(content.candidates, content.exercises, repairInput),
+            queueItems as QueueItem[]),
         });
         if (replan.expire.length) {
           await writeWeekReplan({ db, cycleId: state.currentCycle.id, replan });
@@ -165,8 +198,14 @@ Deno.serve(async (req) => {
      * session wins; if none does, the last tier's answer stands, since it
      * looked at the most and its rationale says so.
      */
+    /**
+     * The library as this week holds it: a template a track rung queued is
+     * offered at its rung's dose, so the decision, the snapshot and the player
+     * all run the 58-minute Long run, not the template's own 60.
+     */
+    const library = weekLibrary(content.candidates, queueItems as QueueItem[]);
     const tiers = todayCandidateTiers({
-      library: content.candidates,
+      library,
       queue: queueItems as QueueItem[],
       completedTemplateIds: new Set(
         state.completed_this_week.map((s: any) => s.template_id)),
@@ -242,15 +281,25 @@ Deno.serve(async (req) => {
       .sort((a, b) => a.rank - b.rank)
       .filter(q => q.state !== 'expired')
       .map(q => {
-        const tpl = templateIndex.get(q.workout_template_id);
+        const base = templateIndex.get(q.workout_template_id);
+        const tpl = base && q.dose_json ? dosedTemplate(base, q) : base;
         return {
           id: q.id,
           template_id: q.workout_template_id,
-          name: tpl?.name ?? q.workout_template_id,
+          // A track rung is listed by what it is this week ("Threshold 4x6
+          // min"), not by the template it runs on.
+          name: q.dose_json?.label ?? tpl?.name ?? q.workout_template_id,
           stimulus_type: q.stimulus_type,
           rank: q.rank,
           state: q.state,
           estimated_minutes: tpl?.estimated_minutes ?? null,
+          track: q.track ?? null,
+          rung_id: q.rung_id ?? null,
+          /** key, supporting or optional. An optional session is never owed. */
+          label: q.label ?? null,
+          /** One line of spacing advice. Never a day. */
+          advice: q.advice ?? null,
+          dose: q.dose_json ?? null,
         };
       });
 

@@ -7,19 +7,81 @@
  * one definition of what may be moved and one of what may not.
  */
 import {
-  checkEligibility, matchesStimulus,
-  type EngineInput, type Exercise, type WorkoutTemplate,
+  applyDose, checkEligibility, matchesStimulus,
+  type EngineInput, type Exercise, type RunDose, type WorkoutTemplate,
 } from '../../../packages/engine/src/index.ts';
 import { HttpError } from './context.ts';
+import type { PlannedTrackSession } from './running.ts';
 import { captureProblem } from './monitoring.ts';
 
+/**
+ * What a running track puts on a queue row (migration 0032). Absent on every
+ * other session.
+ */
+export interface TrackFields {
+  /** long, quality, compromised or easy. */
+  track?: string | null;
+  /** The ladder rung, e.g. `quality.build.2` or `long.58`. */
+  rung_id?: string | null;
+  /** The dose override applied to the template (`applyDose`), with its label. */
+  dose_json?: RunDose | null;
+  /** key, supporting or optional. */
+  label?: 'key' | 'supporting' | 'optional' | null;
+  /** One line of spacing advice. Never a day. */
+  advice?: string | null;
+}
+
 /** A queue row as the functions read it. */
-export interface QueueItem {
+export interface QueueItem extends TrackFields {
   id: string;
   workout_template_id: string;
   stimulus_type: string;
   rank: number;
   state: string;
+}
+
+/**
+ * The stimulus an Optional run is queued under. It matches no requirement, so
+ * doing it credits nothing owed and skipping it leaves the week complete.
+ */
+export { OPTIONAL_STIMULUS } from './running.ts';
+
+/** The template a queue row stands for, with its track dose applied. */
+export function dosedTemplate(template: WorkoutTemplate, item: TrackFields): WorkoutTemplate {
+  return item.dose_json ? applyDose(template, item.dose_json) : template;
+}
+
+/**
+ * The library as a week holds it: each template a running track queued is
+ * replaced by its dosed copy, so every decision made over the week — today's,
+ * an adaptation, Coach's — runs the rung (the 58-minute Long run), not the
+ * template's own length. Where a template is queued twice, the
+ * lowest-ranked open item's dose wins.
+ */
+export function weekLibrary(templates: WorkoutTemplate[], items: QueueItem[]): WorkoutTemplate[] {
+  const open = items
+    .filter(q => q.dose_json && [...CLAIMABLE_STATES, 'in_progress'].includes(q.state))
+    .sort((a, b) => b.rank - a.rank);
+  const byTemplate = new Map(open.map(q => [q.workout_template_id, q] as const));
+  return templates.map(t => {
+    const q = byTemplate.get(t.id);
+    return q ? dosedTemplate(t, q) : t;
+  });
+}
+
+/** The columns a planned row is written with. */
+export function queueRow(cycleId: string, i: PlannedQueueItem) {
+  return {
+    weekly_cycle_id: cycleId,
+    workout_template_id: i.workout_template_id,
+    stimulus_type: i.stimulus_type,
+    rank: i.rank,
+    state: 'queued',
+    ...(i.track ? {
+      track: i.track, rung_id: i.rung_id ?? null, dose_json: i.dose_json ?? null,
+      label: i.label ?? null, advice: i.advice ?? null,
+    } : {}),
+  };
 }
 
 /**
@@ -66,14 +128,24 @@ export function validateReshape(
   }
 }
 
-/** The queued item for a template, in rank order, or null when none is open. */
+/**
+ * The queued item a Start claims, in rank order, or null when none is open.
+ *
+ * By item id when the client names one: two rungs can share a template, and
+ * the item is what carries the dose. Otherwise the lowest-ranked open item for
+ * the template.
+ */
 export function claimableFor(
   items: QueueItem[],
   templateId: string,
+  itemId?: string | null,
 ): QueueItem | null {
-  return items
-    .filter(q => q.workout_template_id === templateId && CLAIMABLE_STATES.includes(q.state))
-    .sort((a, b) => a.rank - b.rank)[0] ?? null;
+  const open = items.filter(q => q.workout_template_id === templateId && CLAIMABLE_STATES.includes(q.state));
+  if (itemId) {
+    const named = open.find(q => q.id === itemId);
+    if (named) return named;
+  }
+  return open.sort((a, b) => a.rank - b.rank)[0] ?? null;
 }
 
 /** Session statuses that are still someone's to perform. */
@@ -101,12 +173,15 @@ export function isReclaimable(
 /**
  * A session the week intends, before it exists as a row.
  */
-export interface PlannedQueueItem {
+export interface PlannedQueueItem extends TrackFields {
   workout_template_id: string;
   stimulus_type: string;
   /** Position in the week. Lower is protected first when the week compresses. */
   rank: number;
 }
+
+/** Stimuli filled by a running track's rung, never from a pool. */
+export const isTrackStimulus = (s: string) => s.startsWith('track_');
 
 export interface WeekRequirement {
   stimulus_type: string;
@@ -222,7 +297,10 @@ export function planWeekQueue(args: {
     .filter(t => matchesStimulus(t, stimulus))
     .sort((a, b) => a.id.localeCompare(b.id)), rotation);
 
+  // Track stimuli are filled from the athlete's rung (`planTrackWeek`), never
+  // from a pool: no rotation, no borrowing, and never a run without its dose.
   const needs = requirements
+    .filter(r => !isTrackStimulus(r.stimulus_type))
     .map(r => ({
       stimulus: r.stimulus_type,
       priority: r.priority,
@@ -377,6 +455,56 @@ export function planWeekQueue(args: {
 }
 
 /**
+ * A week the running coach plans: its track sessions first, then strength and
+ * erg work from the ordinary planner.
+ *
+ * Track sessions are placed as decided — the athlete's rung, never a pick from
+ * a pool, so they skip `rotateFamilies` and `BORROW_FROM` — and the planner
+ * fills what is left, counting them as already planned so it reaches for
+ * different sessions.
+ *
+ * The order is the week's `rank`, and what a compressed week cuts from the
+ * bottom of: Key runs, strength, Supporting runs, then erg work, then anything
+ * Optional. A run never outranks strength unless it is Key.
+ */
+export function planTrackWeek(args: {
+  sessions: PlannedTrackSession[];
+  requirements: WeekRequirement[];
+  templates: WorkoutTemplate[];
+  exercises: Exercise[];
+  input: EngineInput;
+  rotation?: number;
+}): PlannedQueueItem[] {
+  const toItem = (s: PlannedTrackSession): PlannedQueueItem => ({
+    workout_template_id: s.template_id,
+    stimulus_type: s.stimulus_type,
+    rank: 0,
+    track: s.track,
+    rung_id: s.rung_id,
+    dose_json: s.dose,
+    label: s.role,
+    advice: s.advice,
+  });
+  const key = args.sessions.filter(s => s.role === 'key').map(toItem);
+  const supporting = args.sessions.filter(s => s.role === 'supporting').map(toItem);
+  const optional = args.sessions.filter(s => s.role === 'optional').map(toItem);
+
+  const rest = planWeekQueue({
+    requirements: args.requirements.filter(r => !isTrackStimulus(r.stimulus_type)),
+    templates: args.templates,
+    exercises: args.exercises,
+    input: args.input,
+    alreadyPlanned: args.sessions.map(s => s.template_id),
+    rotation: args.rotation,
+  });
+  const strength = rest.filter(i => i.stimulus_type === 'strength');
+  const other = rest.filter(i => i.stimulus_type !== 'strength');
+
+  return [...key, ...strength, ...supporting, ...other, ...optional]
+    .map((item, rank) => ({ ...item, rank }));
+}
+
+/**
  * Where a stimulus may borrow a session when its own pool is used up, in
  * order of preference. The three conditioning stimuli lend to each other;
  * strength and recovery neither borrow nor lend, because a strength slot
@@ -512,6 +640,15 @@ export function replanWeekQueue(args: {
   input: EngineInput;
   /** The week's `rotation`, as `planWeekQueue` takes it. */
   rotation?: number;
+  /**
+   * The replacement for a track session that can no longer be done, keeping
+   * its rung and dose: another template on the rung, or (where running is no
+   * longer possible) the same minutes and effort on an erg. Null expires it
+   * with nothing in its place. Without this, a track session that becomes
+   * ineligible is expired and not replaced, because nothing else may stand in
+   * for a rung.
+   */
+  swapTrackItem?: (item: QueueItem) => PlannedQueueItem | null;
 }): WeekReplan {
   const { items, requirements, templates, exercises, input } = args;
 
@@ -554,14 +691,21 @@ export function replanWeekQueue(args: {
 
   // Replacements step into the ranks they replace, matched by stimulus;
   // anything new goes after the last session the week holds.
-  const freed = [...expired];
+  // A track session is replaced with its rung and dose intact, at its own
+  // rank, or not at all; the pool never fills a run slot.
+  const trackSwaps: PlannedQueueItem[] = [];
+  for (const q of expired.filter(q => q.track)) {
+    const swap = args.swapTrackItem?.(q) ?? null;
+    if (swap) trackSwaps.push({ ...swap, rank: q.rank });
+  }
+  const freed = expired.filter(q => !q.track);
   let next = Math.max(-1, ...items.filter(q => !expiredIds.has(q.id)).map(q => q.rank),
     ...expired.map(q => q.rank)) + 1;
-  const add = planned.map(p => {
+  const add = [...trackSwaps, ...planned.map(p => {
     const i = freed.findIndex(q => q.stimulus_type === p.stimulus_type);
     const rank = i >= 0 ? freed.splice(i, 1)[0].rank : next++;
     return { ...p, rank };
-  });
+  })];
 
   return { expire: expired.map(q => q.id), add };
 }
@@ -583,13 +727,7 @@ export async function writeWeekReplan(args: {
   const { db, cycleId, replan: { expire, add } } = args;
   if (add.length) {
     const { error } = await db.from('session_queue_items').insert(
-      add.map(i => ({
-        weekly_cycle_id: cycleId,
-        workout_template_id: i.workout_template_id,
-        stimulus_type: i.stimulus_type,
-        rank: i.rank,
-        state: 'queued',
-      })),
+      add.map(i => queueRow(cycleId, i)),
     );
     if (error) throw new HttpError(500, `Could not add the replacement sessions: ${error.message}`);
   }
@@ -627,8 +765,14 @@ export async function ensureWeekQueue(args: {
   input: EngineInput;
   /** Which week of the block this is (`planWeekQueue`). */
   rotation?: number;
+  /**
+   * Plans the week instead of `planWeekQueue`: the running coach's
+   * `planTrackWeek`, when tracks are on. Called only once the week is known
+   * to be empty.
+   */
+  planner?: () => PlannedQueueItem[] | Promise<PlannedQueueItem[]>;
 }): Promise<PlannedQueueItem[]> {
-  const { db, cycleId, ...plan } = args;
+  const { db, cycleId, planner, ...plan } = args;
 
   const { data: existing } = await db
     .from('session_queue_items')
@@ -637,17 +781,11 @@ export async function ensureWeekQueue(args: {
     .limit(1);
   if (existing?.length) return [];
 
-  const items = planWeekQueue(plan);
+  const items = planner ? await planner() : planWeekQueue(plan);
   if (!items.length) return [];
 
   const { error } = await db.from('session_queue_items').insert(
-    items.map(i => ({
-      weekly_cycle_id: cycleId,
-      workout_template_id: i.workout_template_id,
-      stimulus_type: i.stimulus_type,
-      rank: i.rank,
-      state: 'queued',
-    })),
+    items.map(i => queueRow(cycleId, i)),
   );
   // A week without a queue still works — the engine picks a session daily
   // regardless. Failing the caller over it would cost the athlete their plan

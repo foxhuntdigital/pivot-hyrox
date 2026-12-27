@@ -99,7 +99,7 @@ function subline(tile: Omit<WeekTile, 'subline'>): string {
   const parts = {
     done: ['Done', tile.endedEarly ? 'ended early' : null, tile.extra ? 'extra' : null, min],
     today: ['Today', feel, min],
-    todo: [feel, min],
+    todo: [tile.queued?.label === 'optional' ? 'Optional' : tile.queued?.label === 'key' ? 'Key' : null, feel, min],
     skipped: ['Skipped', feel],
   }[tile.state];
   return parts.filter(Boolean).join(' · ');
@@ -156,7 +156,11 @@ export function buildWeek(args: {
     push({
       key: q.id, templateId: q.template_id, name: displayName(q.name),
       minutes: q.estimated_minutes, state: 'todo', kind: l.kind, effort: l.effort, circuit: !!l.circuit,
-      extra: false, endedEarly: false, description: l.description, queued: q,
+      // An Optional run is offered on top of the week, never owed: it is left
+      // out of the planned total, and skipping it leaves the week complete.
+      extra: q.label === 'optional', endedEarly: false,
+      // A running rung's line is its spacing advice, never a day.
+      description: q.advice ?? l.description, queued: q,
     });
   }
   for (const q of args.skipped) {

@@ -21,7 +21,8 @@ import { transformBlocks, preservesPrimaryStimulus } from './transform.ts';
  * `track_compromised`, `track_easy`, `low_impact_aerobic`, `easy_aerobic`) are
  * matched by what a session is: a run on the right track, or easy erg work
  * with no running or station work in it. A week asking for one could not be
- * served by any template under 2.3.0.
+ * served by any template under 2.3.0. A dosed rung (`applyDose`) passes the
+ * taper family rule: its dose is the taper.
  *
  * 2.3.0: phase family rules (`phaseAllowsFamily`). Taper admits the `taper`
  * family it had been missing, race week admits it and refuses simulations and
@@ -52,6 +53,7 @@ export * from './rank.ts';
 export * from './transform.ts';
 export * from './readiness.ts';
 export * from './supplemental.ts';
+export * from './dose.ts';
 
 /** Days without training that trigger re-entry rather than backlog (PRD §20). */
 const REENTRY_GAP_DAYS = 7;

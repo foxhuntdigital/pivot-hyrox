@@ -167,20 +167,28 @@ athlete enters the new phase's first rung.
 for a regular runner whose longest recent run is 45 minutes and who completes
 every session.
 
+**Decided: the rules win.** The original table could not come out of the
+spec's own rules (a lighter week does not advance a track, yet week 9 was 5x1K
+after a lighter 4x1K). This table is what the rules produce, and the
+acceptance test pins it. Cells marked \* differ from the original.
+
 | Week | Phase | Long | Quality | Compromised |
 | --- | --- | --- | --- | --- |
 | 1 | Foundation | 45 min | Tempo 3x6 min | Easy 30 min + strides |
 | 2 | Foundation | 49 min | Tempo 3x8 min | Easy 30 min + strides |
 | 3 | Foundation | 53 min | Tempo 2x12 min | Easy 35 min + strides |
-| 4 | Build, lighter | 42 min | Tempo 3x6 min | 3 x (station + 400 m) |
-| 5 | Build | 58 min | Threshold 4x6 min | 3 x (station + 600 m) |
-| 6 | Build | 63 min | Threshold 5x5 min | 4 x (station + 600 m) |
-| 7 | Build | 65 min | Threshold 3x1 mile | 4 x (station + 800 m) |
-| 8 | Specific, lighter | 52 min | 4x1K | 3 x (station + 800 m) |
-| 9 | Specific | 70 min | 5x1K | 4 x (station + 1K) |
+| 4 | Build, lighter | 42 min | Threshold 3x6 min\* | 2 x (station + 400 m)\* |
+| 5 | Build | 58 min | Threshold 4x6 min | 3 x (station + 400 m)\* |
+| 6 | Build | 63 min | Threshold 5x5 min | 3 x (station + 600 m)\* |
+| 7 | Build | 65 min | Threshold 3x1 mile | 4 x (station + 600 m)\* |
+| 8 | Specific, lighter | 52 min | 3x1K\* | 2 x (station + 1K)\* |
+| 9 | Specific | 70 min | 4x1K\* | 3 x (station + 1K)\* |
 | 10 | Peak | 60 min | 4x1K at race effort | Half simulation: 4 x (1K + station) |
 | 11 | Taper | 40 min | 3x1K, crisp | 2 x (station + 1K), RPE 6 |
 | 12 | Race | None | Pre-Race Primer 20 | Race |
+
+Weeks 8 and 9 Compromised use the 25% rule: Build ended on 4 x 600 m, short of
+its last rung (4 x 800 m), so Specific opens reduced.
 
 **Experienced racers, Compromised track**
 
@@ -197,7 +205,9 @@ every session.
 | 9 | 5 x (station + 1K) | RPE 6 to 7 |
 
 Weeks 10 to 12 match the reference plan. Their strides move to the end of the
-Long run in weeks 1 to 3.
+Long run in weeks 1 to 3. Under the decided lighter-week rule, week 4 is
+3 x (station + 600 m) (Build's first rung, 4 x 600 m, minus one round) and
+week 8 is 4 x (station + 1K) (Specific's first rung, 5 x 1K, minus one round).
 
 ### Long run
 

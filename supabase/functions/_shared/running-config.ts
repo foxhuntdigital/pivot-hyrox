@@ -83,3 +83,83 @@ export const LAYOFF_STEP_BACK_DAYS = [14, 28] as const;
 
 /** "A little" pain reports in a row that count as Yes (product decision, 27 Dec 2026). */
 export const LITTLE_PAIN_PAUSE_AFTER = 5;
+
+/* ------------------------------------------------------------- tracks --- */
+
+/**
+ * Runner level, by runs a week now: 0-1 new, 2-3 regular, 4 or more high
+ * volume. Sets the Long run's ceiling and where Easy starts.
+ */
+export const RUNNER_LEVEL_AT = { regular: 2, high: 4 } as const;
+
+/** The Long run's ceiling by level, in minutes. Build stops short of it. */
+export const LONG_CEILING_MINUTES = { new: 45, regular: 70, high: 85 } as const;
+export const LONG_BUILD_BELOW_CEILING = 5;
+/** The Long run never starts below this, and a new runner below it runs-walks. */
+export const LONG_MIN_MINUTES = 20;
+/** Each step: the smaller of 5 minutes or 10% over the longest recent run. */
+export const LONG_STEP_MAX_MINUTES = 5;
+export const LONG_STEP_FRACTION = 0.1;
+/** Peak and Taper Long runs, as a share of the longest completed run in the block. */
+export const LONG_PEAK_FRACTION = 0.85;
+export const LONG_TAPER_FRACTION = 0.57;
+
+/** Easy minutes ladder, and where each level starts on it. */
+export const EASY_START_POSITION = { new: 0, regular: 1, high: 3 } as const;
+
+/**
+ * At a phase change behind schedule, or the first rung of a shorter plan, the
+ * hard running is held to 25% above the last completed session on the track,
+ * or to 60% of the rung with no history.
+ */
+export const PHASE_CHANGE_LIMIT = 1.25;
+export const NO_HISTORY_FRACTION = 0.6;
+
+/** A track past the top of its ladder adds one repetition a week, up to these. */
+export const EXTENSION_CAPS = {
+  threshold_minutes: 30,
+  one_k_reps: 6,
+  compromised_rounds: 6,
+} as const;
+
+/** Volume estimates where pace is not known yet. Never shown as a target. */
+export const MINUTES_PER_KM_ESTIMATE = 5;
+
+/**
+ * Compromised stations, rotated a week at a time. Early stations are for
+ * Foundation and lighter weeks; Build onward adds sleds and lunges; Taper
+ * keeps to the early ones. Each needs one of `equipment`; with none
+ * available the station is 15 air squats.
+ */
+export interface StationOption {
+  exercise_id: string;
+  equipment: string[];
+  prescription_type: 'distance' | 'reps';
+  quantity: number;
+  quantity_unit: string;
+  intensity_note: string;
+  /** Not before Build, and not in Taper. */
+  heavy?: boolean;
+}
+
+export const STATIONS: StationOption[] = [
+  { exercise_id: 'ex_skierg', equipment: ['ski'], prescription_type: 'distance', quantity: 250, quantity_unit: 'm', intensity_note: 'steady' },
+  { exercise_id: 'ex_rowerg', equipment: ['row_erg'], prescription_type: 'distance', quantity: 250, quantity_unit: 'm', intensity_note: 'steady' },
+  { exercise_id: 'ex_farmer_carry', equipment: ['db', 'kb'], prescription_type: 'distance', quantity: 50, quantity_unit: 'm', intensity_note: 'light' },
+  { exercise_id: 'ex_wall_ball', equipment: ['wall_ball'], prescription_type: 'reps', quantity: 15, quantity_unit: 'reps', intensity_note: 'light' },
+  { exercise_id: 'ex_sled_push', equipment: ['sled'], prescription_type: 'distance', quantity: 15, quantity_unit: 'm', intensity_note: 'race weight', heavy: true },
+  { exercise_id: 'ex_sandbag_walking_lunge', equipment: ['sandbag'], prescription_type: 'distance', quantity: 20, quantity_unit: 'm', intensity_note: 'steady', heavy: true },
+];
+
+export const NO_EQUIPMENT_STATION: StationOption = {
+  exercise_id: 'ex_air_squat', equipment: [], prescription_type: 'reps', quantity: 15,
+  quantity_unit: 'reps', intensity_note: 'station, steady',
+};
+
+/** One line of spacing advice per run, never a day. */
+export const SPACING_ADVICE = {
+  hard: 'Leave a day between this and your other hard run or heavy legs.',
+  long: 'Best on fresh legs. Keep the next day easy.',
+  easy: 'Fits anywhere, including after strength.',
+  doubles: 'Pairs well with upper body or an easy erg. Aim for 6 hours apart.',
+} as const;

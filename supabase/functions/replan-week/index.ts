@@ -23,6 +23,7 @@ import {
 } from '../_shared/context.ts';
 import { captureFailure } from '../_shared/monitoring.ts';
 import { replanWeekQueue, writeWeekReplan, type QueueItem } from '../_shared/queue.ts';
+import { eligibilityFor, swapTrackItemWith } from '../_shared/running-week.ts';
 
 Deno.serve(async (req) => {
   const origin = req.headers.get('Origin');
@@ -70,13 +71,17 @@ Deno.serve(async (req) => {
       substitutions: content.substitutions,
     };
 
+    const items = (state.currentCycle?.session_queue_items ?? []) as QueueItem[];
     const { expire, add } = replanWeekQueue({
-      items: (state.currentCycle?.session_queue_items ?? []) as QueueItem[],
+      items,
       requirements: state.stimulus_requirements,
       templates: content.templates,
       exercises: content.exercises,
       input,
       rotation: (state.programWeek ?? 1) - 1,
+      // A run that can no longer be done keeps its rung and dose.
+      swapTrackItem: swapTrackItemWith(
+        eligibilityFor(content.candidates, content.exercises, input), items),
     });
 
     await writeWeekReplan({ db, cycleId, replan: { expire, add } });

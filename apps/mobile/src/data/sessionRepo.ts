@@ -20,6 +20,12 @@ import type { Split } from '@/state/splits';
 export interface StartRequest {
   template_id: string;
   /**
+   * The queue item being performed. A running rung carries its dose on the
+   * item, and two rungs can share a template, so the server claims by this
+   * when it is given.
+   */
+  queue_item_id?: string | null;
+  /**
    * The session's identity, minted before this request was built
    * (migration 0021). Every retry re-presents it, so the server resolves them
    * all to one row instead of opening a second workout.

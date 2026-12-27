@@ -423,7 +423,8 @@ export async function loadAthleteState(db: SupabaseClient, userId: string, today
    */
   const allCycles = phases.flatMap((p: any) => (p.weekly_cycles ?? [])
     .slice()
-    .sort((a: any, b: any) => a.week_index - b.week_index));
+    .sort((a: any, b: any) => a.week_index - b.week_index)
+    .map((c: any) => Object.assign(c, { phase_type: p.phase_type as string })));
   const currentAt = allCycles.indexOf(currentCycle);
   const previous_weeks_needs: { completed_exposures: number; target_exposures: number }[][] =
     currentAt > 0
@@ -534,6 +535,10 @@ export async function loadAthleteState(db: SupabaseClient, userId: string, today
   }
 
   return {
+    programId: ((programRes.data as any)?.id ?? null) as string | null,
+    programStartDate: (phases[0]?.start_date ?? null) as string | null,
+    /** Every week of the program in order, each with its phase type and queue. */
+    allCycles: allCycles as any[],
     profile, race, daysToRace, currentPhase, currentCycle, checkin, checkins, queue,
     stimulus_requirements, previous_weeks_needs, recent_sessions, available_equipment,
     effective_load_capacity,

@@ -8,7 +8,7 @@
  * the screens already render.
  */
 import type {
-  NoSessionResult, Recommendation, StimulusRequirement,
+  NoSessionResult, Recommendation, RunDose, StimulusRequirement,
 } from '@pivot/engine';
 
 import { supabase } from '@/lib/supabase';
@@ -31,6 +31,18 @@ export interface QueuedSession {
   rank: number;
   state: 'queued' | 'recommended' | 'in_progress' | 'completed' | 'skipped';
   estimated_minutes: number | null;
+  /**
+   * The running track this session is a rung of (docs/running-coach.md), and
+   * the dose it runs at. Absent on every other session, and on servers that
+   * predate the tracks.
+   */
+  track?: 'long' | 'quality' | 'compromised' | 'easy' | null;
+  rung_id?: string | null;
+  /** key, supporting or optional. An optional session is never owed. */
+  label?: 'key' | 'supporting' | 'optional' | null;
+  /** One line of spacing advice. Never a day. */
+  advice?: string | null;
+  dose?: RunDose | null;
 }
 
 /** One session inside a comparable set. */

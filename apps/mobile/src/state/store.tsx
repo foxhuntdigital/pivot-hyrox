@@ -17,7 +17,7 @@ import React, {
 import { AppState } from 'react-native';
 import {
   recommend, computeReadiness, variantMinutes, hasSevereSymptom,
-  recoveryFromEnergy, ENGINE_VERSION,
+  recoveryFromEnergy, applyDose, ENGINE_VERSION,
   type EngineDecision, type EngineInput, type Energy, type VariantCode,
 } from '@pivot/engine';
 import { EXERCISES, TEMPLATES, SUBSTITUTIONS, exerciseById } from '../data/content';
@@ -792,6 +792,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [todayLoading, setTodayLoading] = useState(false);
   const [todayError, setTodayError] = useState<string | null>(null);
   const [todayNonce, setTodayNonce] = useState(0);
+  /** The week's queue as last read, for naming the item a Start performs. */
+  const queueRef = useRef<NonNullable<TodayPayload['week']>['queue']>([]);
+  queueRef.current = today?.week?.queue ?? [];
   /** Finishes written to disk but not yet accepted by the server. */
   const [pendingFinishes, setPendingFinishes] = useState<PendingFinish[]>([]);
   const [profileNonce, setProfileNonce] = useState(0);
@@ -1152,10 +1155,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     // The row records the session the athlete is looking at, with any accepted
     // override already folded in.
+    // A running rung's item is named, so the server claims it (and its dose)
+    // rather than whichever item happens to share the template.
+    const item = queueRef.current
+      .filter(q => q.template_id === started.template.id
+        && (q.state === 'queued' || q.state === 'recommended'))
+      .sort((a, b) => a.rank - b.rank)[0];
     startSession({
       ...adaptInputs(),
       client_session_id: id,
       template_id: started.template.id,
+      ...(item?.track ? { queue_item_id: item.id } : {}),
       variant_code: started.variant.variant_code,
     }).then(result => {
       if (result && 'session_id' in result) {
@@ -1388,7 +1398,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .filter(q => q.state !== 'completed' && q.state !== 'skipped' && !done.has(q.template_id))
       .map(q => q.template_id));
     if (today?.recommendation?.template?.id) ids.add(today.recommendation.template.id);
-    const inPlan = plannable.filter(t => ids.has(t.id));
+    /**
+     * A running rung is the template at its dose (`applyDose`), the same copy
+     * the server decided and started, so an adapted Long run is still this
+     * week's 58 minutes rather than the template's own 60.
+     */
+    const doseFor = new Map(queued
+      .filter(q => q.dose && q.state !== 'completed' && q.state !== 'skipped')
+      .sort((a, b) => b.rank - a.rank)
+      .map(q => [q.template_id, q.dose!] as const));
+    const inPlan = plannable.filter(t => ids.has(t.id))
+      .map(t => (doseFor.has(t.id) ? applyDose(t, doseFor.get(t.id)!) : t));
     // A queue naming templates this build does not carry would otherwise leave
     // nothing to choose from; the library is a safer fallback than an empty set.
     return inPlan.length ? inPlan : plannable;

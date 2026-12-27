@@ -1,0 +1,474 @@
+{
+ "_about": "Running coach ladders (docs/running-coach.md). Each rung names templates in order of preference and a dose override applied to whichever is eligible. Positions are per phase: advancing moves within the current phase's ladder, and a phase change enters the new phase's first rung. Long and Easy are minutes, decided in running.ts; they are listed here only for their templates.",
+ "version": 1,
+ "quality": {
+  "foundation": [
+   {
+    "id": "quality.foundation.1",
+    "templates": [
+     "wo_tempo_3x6"
+    ],
+    "kind": "tempo",
+    "dose": {
+     "reps": 3,
+     "rep_minutes": 6,
+     "rest_seconds": 120,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "quality.foundation.2",
+    "templates": [
+     "run_tempo_01"
+    ],
+    "kind": "tempo",
+    "dose": {
+     "reps": 3,
+     "rep_minutes": 8,
+     "rest_seconds": 120,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "quality.foundation.3",
+    "templates": [
+     "run_tempo_02"
+    ],
+    "kind": "tempo",
+    "dose": {
+     "reps": 2,
+     "rep_minutes": 12,
+     "rest_seconds": 180,
+     "rpe": "6-7"
+    }
+   }
+  ],
+  "foundation_new_runner": [
+   {
+    "id": "quality.foundation_new.1",
+    "templates": [
+     "run_easy_base_03",
+     "run_technique_mechanics_01"
+    ],
+    "kind": "easy_strides",
+    "dose": {
+     "rpe": "3-4",
+     "minutes": 25,
+     "strides": true
+    }
+   }
+  ],
+  "build": [
+   {
+    "id": "quality.build.1",
+    "templates": [
+     "run_threshold_02"
+    ],
+    "kind": "threshold",
+    "dose": {
+     "reps": 4,
+     "rep_minutes": 6,
+     "rest_seconds": 120,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "quality.build.2",
+    "templates": [
+     "run_threshold_01"
+    ],
+    "kind": "threshold",
+    "dose": {
+     "reps": 5,
+     "rep_minutes": 5,
+     "rest_seconds": 120,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "quality.build.3",
+    "templates": [
+     "run_threshold_03"
+    ],
+    "kind": "threshold_mile",
+    "dose": {
+     "reps": 3,
+     "rep_meters": 1609,
+     "rest_seconds": 180,
+     "rpe": "6-7"
+    }
+   }
+  ],
+  "build_new_runner": [
+   {
+    "id": "quality.build_new.1",
+    "templates": [
+     "wo_tempo_3x6"
+    ],
+    "kind": "tempo",
+    "dose": {
+     "reps": 3,
+     "rep_minutes": 6,
+     "rest_seconds": 120,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "quality.build_new.2",
+    "templates": [
+     "run_tempo_01"
+    ],
+    "kind": "tempo",
+    "dose": {
+     "reps": 3,
+     "rep_minutes": 8,
+     "rest_seconds": 120,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "quality.build_new.3",
+    "templates": [
+     "run_tempo_02"
+    ],
+    "kind": "tempo",
+    "dose": {
+     "reps": 2,
+     "rep_minutes": 12,
+     "rest_seconds": 180,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "quality.build_new.4",
+    "templates": [
+     "run_threshold_02"
+    ],
+    "kind": "threshold",
+    "dose": {
+     "reps": 4,
+     "rep_minutes": 6,
+     "rest_seconds": 120,
+     "rpe": "6-7"
+    }
+   }
+  ],
+  "specific": [
+   {
+    "id": "quality.specific.1",
+    "templates": [
+     "run_1k_repeats_01",
+     "wo_1k_repeat_builder"
+    ],
+    "kind": "one_k",
+    "dose": {
+     "reps": 4,
+     "rep_meters": 1000,
+     "rest_seconds": 120,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "quality.specific.2",
+    "templates": [
+     "run_1k_repeats_02",
+     "run_1k_repeats_01"
+    ],
+    "kind": "one_k",
+    "dose": {
+     "reps": 5,
+     "rep_meters": 1000,
+     "rest_seconds": 105,
+     "rpe": "6-7"
+    }
+   }
+  ],
+  "peak": [
+   {
+    "id": "quality.peak.1",
+    "templates": [
+     "run_1k_repeats_01",
+     "wo_1k_repeat_builder"
+    ],
+    "kind": "one_k_race",
+    "dose": {
+     "reps": 4,
+     "rep_meters": 1000,
+     "rest_seconds": 120,
+     "rpe": "7"
+    }
+   }
+  ],
+  "taper": [
+   {
+    "id": "quality.taper.1",
+    "templates": [
+     "run_taper_sharpen_02"
+    ],
+    "kind": "one_k_crisp",
+    "dose": {
+     "reps": 3,
+     "rep_meters": 1000,
+     "rest_seconds": 180,
+     "rpe": "6-7"
+    }
+   }
+  ],
+  "race": [
+   {
+    "id": "quality.race.1",
+    "templates": [
+     "run_taper_sharpen_03"
+    ],
+    "kind": "primer",
+    "dose": {}
+   }
+  ]
+ },
+ "compromised": {
+  "foundation_light": [
+   {
+    "id": "compromised.foundation.1",
+    "templates": [
+     "run_compromised_400"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 3,
+     "rep_meters": 400,
+     "rpe": "5"
+    }
+   },
+   {
+    "id": "compromised.foundation.2",
+    "templates": [
+     "run_compromised_600"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 3,
+     "rep_meters": 600,
+     "rpe": "5-6"
+    }
+   },
+   {
+    "id": "compromised.foundation.3",
+    "templates": [
+     "run_compromised_600"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 4,
+     "rep_meters": 600,
+     "rpe": "6"
+    }
+   }
+  ],
+  "build": [
+   {
+    "id": "compromised.build.1",
+    "templates": [
+     "run_compromised_400"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 3,
+     "rep_meters": 400,
+     "rpe": "5-6"
+    }
+   },
+   {
+    "id": "compromised.build.2",
+    "templates": [
+     "run_compromised_600"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 3,
+     "rep_meters": 600,
+     "rpe": "5-6"
+    }
+   },
+   {
+    "id": "compromised.build.3",
+    "templates": [
+     "run_compromised_600"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 4,
+     "rep_meters": 600,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "compromised.build.4",
+    "templates": [
+     "run_compromised_800"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 4,
+     "rep_meters": 800,
+     "rpe": "6-7"
+    }
+   }
+  ],
+  "build_experienced": [
+   {
+    "id": "compromised.build_exp.1",
+    "templates": [
+     "run_compromised_600"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 4,
+     "rep_meters": 600,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "compromised.build_exp.2",
+    "templates": [
+     "run_compromised_800"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 4,
+     "rep_meters": 800,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "compromised.build_exp.3",
+    "templates": [
+     "run_compromised_800"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 5,
+     "rep_meters": 800,
+     "rpe": "6-7"
+    }
+   }
+  ],
+  "specific": [
+   {
+    "id": "compromised.specific.1",
+    "templates": [
+     "run_compromised_1000"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 4,
+     "rep_meters": 1000,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "compromised.specific.2",
+    "templates": [
+     "run_compromised_1000"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 5,
+     "rep_meters": 1000,
+     "rpe": "6-7"
+    }
+   }
+  ],
+  "specific_experienced": [
+   {
+    "id": "compromised.specific_exp.1",
+    "templates": [
+     "run_compromised_1000"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 5,
+     "rep_meters": 1000,
+     "rpe": "6-7"
+    }
+   },
+   {
+    "id": "compromised.specific_exp.2",
+    "templates": [
+     "run_compromised_1000"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 6,
+     "rep_meters": 1000,
+     "rpe": "6-7"
+    }
+   }
+  ],
+  "peak": [
+   {
+    "id": "compromised.peak.1",
+    "templates": [
+     "wo_half_hyrox_simulation",
+     "run_compromised_1000"
+    ],
+    "kind": "half_simulation",
+    "dose": {
+     "reps": 4,
+     "rep_meters": 1000,
+     "rpe": "7"
+    }
+   }
+  ],
+  "taper": [
+   {
+    "id": "compromised.taper.1",
+    "templates": [
+     "run_compromised_1000"
+    ],
+    "kind": "compromised",
+    "dose": {
+     "reps": 2,
+     "rep_meters": 1000,
+     "rpe": "6"
+    }
+   }
+  ]
+ },
+ "long": {
+  "templates": [
+   "run_long_aerobic_01",
+   "wo_zone_2_run_45",
+   "wo_zone_2_run_30"
+  ],
+  "run_walk": {
+   "id": "long.run_walk",
+   "templates": [
+    "wo_run_walk_rebuild"
+   ],
+   "kind": "run_walk",
+   "dose": {}
+  }
+ },
+ "easy": {
+  "minutes": [
+   25,
+   30,
+   30,
+   35,
+   35,
+   40
+  ],
+  "strides_templates": [
+   "run_easy_base_03",
+   "run_technique_mechanics_01"
+  ],
+  "templates": [
+   "wo_zone_2_run_30",
+   "wo_zone_2_run_45"
+  ],
+  "optional_templates": [
+   "wo_zone_2_run_45",
+   "wo_zone_2_run_30"
+  ]
+ }
+}

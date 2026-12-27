@@ -25,10 +25,16 @@ import {
   loadTodaySessions, localDate, requireEntitlement, requireUser,
 } from '../_shared/context.ts';
 import { captureFailure, captureProblem } from '../_shared/monitoring.ts';
-import { claimableFor, isReclaimable, type QueueItem } from '../_shared/queue.ts';
+import { claimableFor, dosedTemplate, isReclaimable, type QueueItem } from '../_shared/queue.ts';
 
 interface StartBody {
   template_id: string;
+  /**
+   * The queue item being performed, when the client knows it. Claimed by id
+   * rather than by template, because two running rungs can share a template
+   * and the item is what carries the dose (migration 0032).
+   */
+  queue_item_id?: string | null;
   /**
    * The session's identity, minted by the device before Start was sent
    * (migration 0021).
@@ -148,12 +154,25 @@ Deno.serve(async (req) => {
       }, 200, origin);
     }
 
+    /**
+     * The queued item this session performs, found before the engine runs:
+     * a running track's item carries the rung's dose, and the session has to
+     * be decided, snapshotted and written at that dose (`applyDose`). A
+     * supplemental performs no item.
+     */
+    const role = template.workout_role ?? 'primary';
+    const queueItem = role === 'supplemental'
+      ? null
+      : await findQueueItem(db, (state.currentCycle?.session_queue_items ?? []) as QueueItem[],
+        template.id, body.queue_item_id ?? null);
+    const dosed = queueItem ? dosedTemplate(template, queueItem) : template;
+
     // Constrain the engine to the accepted variant by offering it only that
     // one. Every other guardrail still applies, so an accepted variant the
     // athlete is not eligible for today refuses rather than starts.
     const candidate = body.variant_code
-      ? { ...template, variants: template.variants.filter(v => v.variant_code === body.variant_code) }
-      : template;
+      ? { ...dosed, variants: dosed.variants.filter(v => v.variant_code === body.variant_code) }
+      : dosed;
     if (body.variant_code && !candidate.variants.length) {
       throw new HttpError(400, `Template has no ${body.variant_code} variant`);
     }
@@ -202,7 +221,6 @@ Deno.serve(async (req) => {
      * because the answer does not depend on the engine: it depends on what they
      * already did today and how they are.
      */
-    const role = template.workout_role ?? 'primary';
     if (role === 'supplemental') {
       const { completedPrimary, supplementalTakenToday } =
         await loadTodaySessions(db, user.id, today);
@@ -254,10 +272,7 @@ Deno.serve(async (req) => {
     // A supplemental credits no requirement: the week asked for a primary
     // session and already got one. Claiming a queue item for it would count the
     // bonus as the work, which is the opposite of what it is.
-    const queueItemId = role === 'supplemental'
-      ? null
-      : await claimQueueItem(
-        db, (state.currentCycle?.session_queue_items ?? []) as QueueItem[], template.id);
+    const queueItemId = queueItem ? await claimQueueItem(db, queueItem) : null;
 
     const snapshot = {
       template_id: decision.template.id,
@@ -272,6 +287,14 @@ Deno.serve(async (req) => {
       substitutions_applied: decision.substitutions_applied,
       engine_version: ENGINE_VERSION,
       started_local_date: today,
+      // The running track this session is a rung of, and the dose it was run
+      // at, so completion advances the right track and history shows the rung.
+      ...(queueItem?.track ? {
+        track: queueItem.track,
+        rung_id: queueItem.rung_id ?? null,
+        dose: queueItem.dose_json ?? null,
+        queue_label: queueItem.label ?? null,
+      } : {}),
     };
 
     const { data: session, error: insertError } = await db
@@ -374,21 +397,28 @@ Deno.serve(async (req) => {
 });
 
 /**
- * Marks the matching queued item in progress and returns its id.
+ * The queued item this Start performs: the one the client named, else the
+ * matching template's.
  *
  * Matching on template rather than rank: the athlete may start any session in
  * the week, and the one they picked is the one being performed. The week's
  * items are already loaded with the athlete's state, so the choice is made
  * here rather than in a second query.
  */
-async function claimQueueItem(
+async function findQueueItem(
   db: ReturnType<typeof clientFor>,
   items: QueueItem[],
   templateId: string,
-): Promise<string | null> {
-  const item = claimableFor(items, templateId) ?? await reclaimable(db, items, templateId);
-  if (!item) return null;
+  itemId: string | null,
+): Promise<QueueItem | null> {
+  return claimableFor(items, templateId, itemId) ?? await reclaimable(db, items, templateId);
+}
 
+/** Marks the item in progress, once the engine has agreed to the session. */
+async function claimQueueItem(
+  db: ReturnType<typeof clientFor>,
+  item: QueueItem,
+): Promise<string> {
   await db.from('session_queue_items').update({ state: 'in_progress' }).eq('id', item.id);
   return item.id;
 }
