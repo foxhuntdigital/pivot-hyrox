@@ -285,3 +285,50 @@ describe('running coach library', () => {
     }
   });
 });
+
+/**
+ * The running coach's stimuli (ENGINE 2.4.0). A run slot is only ever a run:
+ * no erg, sled, carry or station-only session matches a track stimulus, so
+ * none can fill one except through an explicit, logged substitution.
+ */
+describe('running coach stimuli', () => {
+  const RUN_SLOTS = ['track_long', 'track_quality', 'track_compromised', 'track_easy'];
+  const exercisesOf = (t: WorkoutTemplate) => t.blocks.flatMap(b => b.exercises.map(e => e.exercise_id));
+
+  test('every run slot stimulus has sessions to serve it', () => {
+    for (const s of [...RUN_SLOTS, 'low_impact_aerobic', 'easy_aerobic']) {
+      assert.ok(TEMPLATES.some(t => matchesStimulus(t, s)), `${s} matches nothing`);
+    }
+  });
+
+  test('nothing without running matches a run slot', () => {
+    for (const t of TEMPLATES.filter(t => !exercisesOf(t).includes('ex_run'))) {
+      for (const s of RUN_SLOTS) assert.ok(!matchesStimulus(t, s), `${t.name} fills ${s}`);
+    }
+  });
+
+  test('Long, Easy and Quality are runs with no station work in them', () => {
+    const RUN = new Set(['ex_run', 'ex_incline_walk', 'ex_running_drills', 'ex_mobility_flow', 'ex_breathing_core_reset']);
+    for (const t of TEMPLATES) {
+      for (const s of ['track_long', 'track_quality', 'track_easy']) {
+        if (matchesStimulus(t, s)) {
+          assert.ok(exercisesOf(t).every(id => RUN.has(id)), `${t.name} fills ${s} with station work`);
+        }
+      }
+    }
+  });
+
+  test('low-impact aerobic work is easy ski, row or bike, never station technique', () => {
+    const matched = TEMPLATES.filter(t => matchesStimulus(t, 'low_impact_aerobic'));
+    for (const t of matched) {
+      assert.ok(!t.workout_family.startsWith('station_'), `${t.name} is station work`);
+      assert.ok(!exercisesOf(t).includes('ex_run'), `${t.name} runs`);
+      assert.ok(templateRpe(t) <= 5, `${t.name} is not easy`);
+    }
+  });
+});
+
+function templateRpe(t: WorkoutTemplate): number {
+  const nums = (t.intensity_target ?? '').match(/\d+/g)?.map(Number) ?? [];
+  return Math.max(...nums);
+}
