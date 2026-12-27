@@ -24,6 +24,11 @@ import { LOW_SLEEP_HOURS } from '@/lib/format';
 import { SPEED_UNIT_LABEL } from '@/lib/speed';
 import { surfaceAt, type SetEntry } from '@/state/actuals';
 
+const PAIN_CHOICES = [
+  { value: 'none' as const, label: 'No' },
+  { value: 'little' as const, label: 'A little' },
+  { value: 'yes' as const, label: 'Yes' },
+];
 const RPE_CHOICES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /** The word for an effort, shown under the scale so a number means something. */
@@ -377,6 +382,32 @@ export default function DoneScreen() {
             : "Sets tomorrow's load and which sessions this one is compared with."}
         </Text>
       </View>
+
+      {/* After any run (docs/running-coach.md): the running track repeats,
+          or pauses hard running, on this answer. Pivot does not diagnose. */}
+      {steps.some(st => st.runs) ? (
+        <View style={{ marginHorizontal: space.gutter, marginTop: 14, padding: 14, gap: 10, borderWidth: 1, borderColor: color.rule }}>
+          <Label tone="ink">Any pain during or after this run?</Label>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {PAIN_CHOICES.map(c => (
+              <Chip
+                key={c.value} flex size="lg" label={c.label}
+                active={state.run_pain === c.value}
+                onPress={() => dispatch({ type: 'set_run_pain', pain: c.value })}
+              />
+            ))}
+          </View>
+          {state.run_pain === 'yes' ? (
+            <Text style={[t.bodySm, { color: color.muted2 }]}>
+              Hard running pauses, and your runs become easy low-impact work until you tell us you are pain-free. If it continues or affects how you walk, see a professional.
+            </Text>
+          ) : state.run_pain === 'little' ? (
+            <Text style={[t.bodySm, { color: color.muted2 }]}>
+              Your next run on this track stays the same, and we will ask again.
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={{ paddingHorizontal: space.gutter, paddingTop: 18 }}>
         <Rule heavy />

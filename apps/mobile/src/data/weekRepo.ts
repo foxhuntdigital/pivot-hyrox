@@ -65,3 +65,16 @@ export async function replanWeek(): Promise<ReplanResult | null> {
     return null;
   }
 }
+
+/**
+ * The athlete confirms they are pain-free (docs/running-coach.md): each paused
+ * running track comes back one rung lower, starting with an easy run, and
+ * this week's pain substitutes are replaced. Throws on failure, so the card
+ * can say it did not take.
+ */
+export async function resumeRunTracks(): Promise<{ resumed: number; replaced: number } | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.functions.invoke('run-tracks', { method: 'POST' });
+  if (error || !data) throw new Error('Could not resume your runs just now.');
+  return { resumed: data.resumed ?? 0, replaced: data.replaced ?? 0 };
+}

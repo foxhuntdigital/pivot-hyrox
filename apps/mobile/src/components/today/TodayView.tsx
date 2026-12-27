@@ -39,6 +39,7 @@ import { hoursToClock, mmss, isoDayLabel, clockTime, LOW_SLEEP_HOURS } from '@/l
 import { track } from '@/lib/analytics';
 import { needsRunningConfirm } from '@/data/runningInputs';
 import { RunningConfirmCard } from './RunningConfirmCard';
+import { RunPausedCard } from './RunPausedCard';
 
 const MOVEMENT_WORD = { run: 'Run', erg: 'Erg', station: 'Stations' } as const;
 
@@ -47,7 +48,7 @@ export function TodayView() {
   const dialog = useDialog();
   const {
     state, session, steps, readiness, sleep, plan, beginSession, discardSession,
-    todayError, refreshToday, chooseVariant,
+    todayError, refreshToday, chooseVariant, today,
   } = useApp();
   const { week } = useWeek();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -332,6 +333,9 @@ export function TodayView() {
             <Chevron dir="right" />
           </Pressable>
         ) : null}
+
+        {/* Running paused for pain: ask whether they are pain-free. */}
+        {today?.run_tracks?.paused ? <RunPausedCard /> : null}
 
         {/* The running inputs, once, for an athlete who predates them. Held back
             while the capacity card shows, so Today never opens on two asks. */}

@@ -17,6 +17,8 @@ import type { VariantCode } from '@pivot/engine';
 import type { BlockActual, CardioActual, SetActual } from '@/state/actuals';
 import type { Split } from '@/state/splits';
 
+export type RunPain = 'none' | 'little' | 'yes';
+
 export interface StartRequest {
   template_id: string;
   /**
@@ -84,6 +86,11 @@ export interface CompleteRequest {
   client_event_id: string;
   revision: number;
   session_rpe?: number | null;
+  /**
+   * After a run: "Any pain during or after this run?" Moves the running track.
+   * Health data: on the session only.
+   */
+  run_pain?: RunPain | null;
   ended_early?: boolean;
   notes?: string;
   /**

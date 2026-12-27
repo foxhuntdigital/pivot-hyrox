@@ -65,6 +65,8 @@ export interface ActiveSessionRecord {
   step_seconds: number[];
   entries: SetEntries;
   session_rpe: number | null;
+  /** The pain answer after a run. Optional: records written before it lack it. */
+  run_pain?: 'none' | 'little' | 'yes' | null;
   ended_early: boolean;
 
   /** The server's row, when Start reached it. Null when it did not. */

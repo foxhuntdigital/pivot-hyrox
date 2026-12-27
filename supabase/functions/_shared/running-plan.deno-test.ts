@@ -57,7 +57,7 @@ const slot = (track: Track, over: Partial<TrackSlot> = {}): TrackSlot =>
   ({ track, role: 'key', rank: 0, ...over });
 const state = (track: Track, over: Partial<TrackState> = {}): TrackState => ({
   track, phase: 'foundation', position: 0, long_minutes: null, consecutive_misses: 0,
-  status: 'active', ...over,
+  status: 'active', little_pain: 0, awaiting_effort: false, ...over,
 });
 // Eligibility is phase-aware (taper runs belong to the last two weeks), so it
 // is judged against the week being planned, as the planner judges it.
@@ -104,7 +104,8 @@ describe('starting rungs', () => {
 
 describe('phase changes, lighter weeks and the calendar', () => {
   test('a phase entered on schedule starts on its first rung', () => {
-    const r = rung(slot('quality'), state('quality', { position: 2 }), week({ phase: 'build' }));
+    // Foundation's last rung completed: the position is one past it.
+    const r = rung(slot('quality'), state('quality', { position: 3 }), week({ phase: 'build' }));
     assert.equal(r.dose.label, 'Threshold 4x6 min');
     assert.equal(r.reason_code, 'RUN_PHASE_ENTRY');
   });
@@ -212,6 +213,7 @@ function simulate(profile: RunningProfile, equipment: string[], weeks = 12) {
       week: { phase, phaseWeek, programWeek, lighter, firstPhase: phaseByWeek[0], profile, equipment, cutover: false },
       history: NO_HISTORY, runWeeks, states: {}, canUse,
       ergTemplates: TEMPLATES.filter(t => matchesStimulus(t, 'low_impact_aerobic') && canUse(t.id)).map(t => t.id),
+      canRun: true,
     });
     out.push(plan);
     runWeeks.push({ phase, lighter, planned_runs: plan.count.runs, full: plan.count.runs, reduced: 0, pain: false });

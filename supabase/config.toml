@@ -66,3 +66,6 @@ verify_jwt = true
 
 [functions.complete-workout]
 verify_jwt = true
+
+[functions.run-tracks]
+verify_jwt = true
