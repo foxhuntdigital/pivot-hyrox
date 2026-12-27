@@ -44,6 +44,17 @@ export interface RunDose {
   station?: DoseStation;
   /** How the week lists it: "Threshold 4x6 min", "3 x (station + 400 m)". */
   label: string;
+  /**
+   * The run is done on an erg instead: `low_impact` where impact is off or
+   * there is nowhere to run (same minutes, same effort), `pain` while a track
+   * is paused (same minutes, easy). The week is credited; the rung holds.
+   */
+  substitute?: 'low_impact' | 'pain';
+  /**
+   * Where on its track this rung sits, for the progression rules when the
+   * session is completed. Not part of the prescription; `applyDose` ignores it.
+   */
+  rung?: { phase: string; position: number; lighter: boolean };
 }
 
 /** An unknown pace is planned at 5:00 per km, for estimates only. */

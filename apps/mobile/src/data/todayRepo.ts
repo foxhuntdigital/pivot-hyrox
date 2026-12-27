@@ -207,6 +207,14 @@ export interface TodayPayload {
    */
   training_7d: { sessions: number; minutes: number };
   /**
+   * The running tracks, where the server plans with them: whether running is
+   * paused for pain, and each track's last move. Absent otherwise.
+   */
+  run_tracks?: {
+    paused: boolean;
+    tracks: { track: string; status: 'active' | 'paused' | 'resuming'; last_reason_code: string | null }[];
+  } | null;
+  /**
    * The comparable running sessions behind a pace claim. Null when nothing in
    * the window qualified — which is an answer, not an empty state to fill.
    */

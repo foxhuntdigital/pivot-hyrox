@@ -14,6 +14,7 @@
  */
 import { ENGINE_VERSION, matchesStimulus } from '../../../packages/engine/src/index.ts';
 import { isRunningStimulus, OPTIONAL_STIMULUS } from '../_shared/running.ts';
+import { trackMoveForFinish } from '../_shared/running-week.ts';
 import {
   exerciseHistory, loadPerformanceLogs, reducedByVariant,
 } from '../_shared/exercise-history.ts';
@@ -31,6 +32,12 @@ interface CompleteBody {
   session_rpe?: number;
   notes?: string;
   ended_early?: boolean;
+  /**
+   * The finish screen's answer after a run: "Any pain during or after this
+   * run?" Moves the running track (docs/running-coach.md, "Pain and
+   * substitutions"). Health data: stored on the session, never sent on.
+   */
+  run_pain?: 'none' | 'little' | 'yes' | null;
   /** Per-block actuals captured during execution. */
   blocks?: { block_order: number; actual_json: unknown; completed_at?: string; skipped?: boolean }[];
   /**
@@ -152,12 +159,15 @@ Deno.serve(async (req) => {
     let stimulus = isSupplemental ? null : (snapshot?.primary_stimulus ?? null);
 
     let cycleId: string | null = null;
-    let queued: { weekly_cycle_id: string; stimulus_type: string; track: string | null; label: string | null } | null = null;
+    let queued: {
+      weekly_cycle_id: string; stimulus_type: string; track: string | null;
+      label: string | null; dose_json: any;
+    } | null = null;
     if (stimulus) {
       if (session.queue_item_id) {
         const { data: queueItem } = await db
           .from('session_queue_items')
-          .select('weekly_cycle_id, stimulus_type, track, label')
+          .select('weekly_cycle_id, stimulus_type, track, label, dose_json')
           .eq('id', session.queue_item_id)
           .maybeSingle();
         queued = queueItem ?? null;
@@ -205,6 +215,27 @@ Deno.serve(async (req) => {
      * the replay guard, reported success, and credited nothing. The athlete had
      * trained, the app agreed, and the week's counter disagreed permanently.
      */
+    /**
+     * The running track this session moves, decided here with the pure rules
+     * and written by the transaction below with everything else, so the track
+     * moves once for a session that finished and never for one that did not.
+     */
+    const runMinutes = (body.cardio_logs ?? [])
+      .filter(c => c.exercise_id === 'ex_run')
+      .reduce((n, c) => n + (c.duration_seconds ?? 0) / 60, 0);
+    const pain = body.run_pain && ['none', 'little', 'yes'].includes(body.run_pain) ? body.run_pain : null;
+    const trackMove = queued
+      ? await trackMoveForFinish({
+          db, userId: user.id, today, sessionId: body.session_id, item: queued,
+          variant: session.variant_code, endedEarly: body.ended_early ?? false,
+          repsMissed: (body.blocks ?? []).some(b => {
+            const a = (b.actual_json ?? {}) as { steps_completed?: number; steps_prescribed?: number };
+            return a.steps_prescribed != null && (a.steps_completed ?? 0) < a.steps_prescribed;
+          }),
+          sessionRpe: body.session_rpe ?? null, pain, runMinutes,
+        })
+      : null;
+
     const { data: result, error: txError } = await db.rpc('complete_workout_tx', {
       p_session_id: body.session_id,
       p_revision: body.revision,
@@ -217,6 +248,10 @@ Deno.serve(async (req) => {
       p_splits: body.splits ?? null,
       p_cycle_id: cycleId,
       p_stimulus: stimulus,
+      p_run_pain: pain,
+      // Fresh and compromised running never share a pace comparison set.
+      p_run_context: runMinutes > 0 ? (queued?.track === 'compromised' ? 'compromised' : 'fresh') : null,
+      p_track: trackMove,
     });
 
     if (txError) {

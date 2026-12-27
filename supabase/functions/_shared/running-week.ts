@@ -20,7 +20,9 @@ import { loadPerformanceLogs } from './exercise-history.ts';
 import { addDays, type PhaseType } from './periodization.ts';
 import { type PlannedQueueItem, planTrackWeek, type QueueItem } from './queue.ts';
 import {
-  AEROBIC_WEAKNESS, hardRunning, isLighterWeek, planRunningWeek, RUNNING_WEAKNESS,
+  advanceTrack, AEROBIC_WEAKNESS, baseStateForFinish, isLighterWeek, layoffStepBack,
+  measuredHardRunning, newTrackState, RUNNING_RULES_VERSION,
+  type ProgressionReason, type RunPain, planRunningWeek, RUNNING_WEAKNESS,
   rungTemplates,
   type CanUse, type RunningProfile, type RunningWeekPlan, type RunWeek, type Track, type TrackHistory,
   type TrackState, type WeekContext,
@@ -54,6 +56,7 @@ export function runningProfileOf(
 
 /** The slice of `loadAthleteState` the running coach reads. */
 export interface RunningStateInput {
+  programId?: string | null;
   programStartDate: string | null;
   allCycles: any[];
   currentCycle: any;
@@ -81,6 +84,7 @@ export async function loadRunHistory(db: any, userId: string, state: RunningStat
   runWeeks: RunWeek[];
   history: TrackHistory;
   cutover: boolean;
+  daysWithoutRun: number | null;
 }> {
   const phaseOf = phaseOfWeek(state.phaseSequence);
   const currentAt = state.allCycles.indexOf(state.currentCycle);
@@ -93,7 +97,7 @@ export async function loadRunHistory(db: any, userId: string, state: RunningStat
   const ids = trackItems.map(q => q.id);
   const sessions = ids.length
     ? ((await db.from('workout_sessions')
-      .select('id, queue_item_id, variant_code, ended_early, status, ended_at')
+      .select('id, queue_item_id, variant_code, ended_early, status, ended_at, run_pain')
       .in('queue_item_id', ids).eq('status', 'completed')).data ?? []) as any[]
     : [];
   const sessionFor = new Map(sessions.map(s => [s.queue_item_id, s]));
@@ -103,19 +107,20 @@ export async function loadRunHistory(db: any, userId: string, state: RunningStat
     const runs = ((c.session_queue_items ?? []) as QueueItem[]).filter(isTrackRun);
     if (!runs.length) return;  // a week planned before the tracks
     const programWeek = i + 1;
-    let full = 0; let reduced = 0;
+    let full = 0; let reduced = 0; let pain = false;
     for (const q of runs) {
       const s = sessionFor.get(q.id);
       if (!s) continue;
-      if (s.variant_code === 'green' && !s.ended_early) full += 1;
-      else if (s.variant_code !== 'green') reduced += 1;
+      if (s.run_pain === 'little' || s.run_pain === 'yes') pain = true;
+      // An erg in a run's place, Express or Micro: done, but not in full.
+      if (q.dose_json?.substitute || s.variant_code !== 'green') reduced += 1;
+      else if (!s.ended_early) full += 1;
     }
     runWeeks.push({
       phase: c.phase_type as PhaseType,
       lighter: isLighterWeek(programWeek, phaseOf),
       planned_runs: runs.length,
-      full, reduced,
-      pain: false,
+      full, reduced, pain,
     });
   });
 
@@ -126,8 +131,9 @@ export async function loadRunHistory(db: any, userId: string, state: RunningStat
     if (last_full[q.track as Track]) continue;
     const s = sessionFor.get(q.id);
     if (!s || s.variant_code !== 'green' || s.ended_early) continue;
-    if (isLighterWeek(q.programWeek, phaseOf)) continue;
-    last_full[q.track as Track] = hardRunning(q.dose_json);
+    if (isLighterWeek(q.programWeek, phaseOf) || q.dose_json.substitute) continue;
+    const measured = measuredHardRunning(q.dose_json);
+    if (measured) last_full[q.track as Track] = measured;
   }
 
   // The runs actually logged, in minutes, for the Long run's caps.
@@ -153,12 +159,135 @@ export async function loadRunHistory(db: any, userId: string, state: RunningStat
     if (!state.programStartDate || day >= state.programStartDate) longestBlock = Math.max(longestBlock ?? 0, m);
   }
 
+  // Days since the last completed run, for the layoff rules.
+  const lastRunDay = recent
+    .filter(s => (minutesBySession.get(s.id) ?? 0) > 0)
+    .map(s => s.ended_at.slice(0, 10)).sort().at(-1) ?? null;
+  const daysWithoutRun = lastRunDay
+    ? Math.round((Date.parse(today) - Date.parse(lastRunDay)) / 86_400_000) : null;
+  // 28 days without a run returns the ramp to its starting run count.
+  if (daysWithoutRun != null && daysWithoutRun >= 28 && runWeeks.length) {
+    runWeeks.push({ ...runWeeks[runWeeks.length - 1], outcome: 'layoff' } as RunWeek);
+  }
+
   return {
     runWeeks,
     history: { longest_30d_minutes: longest30, longest_block_minutes: longestBlock, last_full },
     cutover: !trackItems.length && state.programWeek > 1,
+    daysWithoutRun,
   };
 }
+
+/* --------------------------------------------------------- track state --- */
+
+/** A `run_track_state` row as the rules read it. */
+export function trackStateOf(row: any): TrackState {
+  return {
+    track: row.track, phase: row.phase ?? null, position: row.position ?? 0,
+    long_minutes: row.long_minutes ?? null, consecutive_misses: row.consecutive_misses ?? 0,
+    status: row.status ?? 'active', little_pain: row.little_pain ?? 0,
+    awaiting_effort: !!row.awaiting_effort,
+  };
+}
+
+/** The program's track rows, by track. */
+export async function loadTrackRows(db: any, programId: string): Promise<Partial<Record<Track, any>>> {
+  const { data } = await db.from('run_track_state').select('*').eq('program_id', programId);
+  return Object.fromEntries(((data ?? []) as any[]).map(r => [r.track, r]));
+}
+
+/**
+ * Time off, applied where it is noticed: when a week is planned after 14 days
+ * without a run, every track steps back a rung (two after 28), and the rows are
+ * written so the next session progresses from there. A row is stepped back
+ * once per layoff: one already moved since the last run is left alone.
+ */
+async function applyLayoff(
+  db: any, rows: Partial<Record<Track, any>>, daysWithoutRun: number | null, lastRunDay: string,
+): Promise<Partial<Record<Track, TrackState>>> {
+  const states = Object.fromEntries(Object.entries(rows).map(([t, r]) => [t, trackStateOf(r)])) as
+    Partial<Record<Track, TrackState>>;
+  const stale = Object.fromEntries(Object.entries(states)
+    .filter(([t]) => (rows[t as Track]?.updated_at ?? '').slice(0, 10) <= lastRunDay)) as
+    Partial<Record<Track, TrackState>>;
+  const { states: stepped, rungs } = layoffStepBack(stale, daysWithoutRun);
+  if (!rungs) return states;
+  const reason: ProgressionReason = 'RUN_STEP_BACK_LAYOFF';
+  for (const [track, next] of Object.entries(stepped) as [Track, TrackState][]) {
+    await db.from('run_track_state').update({
+      position: next.position, long_minutes: next.long_minutes, consecutive_misses: 0,
+      // A step back for time off is not a session's decision: nothing may
+      // correct it, so the session link and the kept state are cleared.
+      prev_state: null, last_session_id: null,
+      last_reason_code: reason, rules_version: RUNNING_RULES_VERSION, updated_at: new Date().toISOString(),
+    }).eq('id', rows[track].id);
+    states[track] = next;
+  }
+  return states;
+}
+
+/**
+ * The track move a finished session makes, for `complete_workout_tx` to write
+ * in the same transaction: the `p_track` payload, or null when the session is
+ * not a rung (no track, or Optional).
+ */
+export async function trackMoveForFinish(args: {
+  db: any;
+  userId: string;
+  today: string;
+  sessionId: string;
+  item: { weekly_cycle_id: string; track: string | null; label: string | null; dose_json: any };
+  variant: 'green' | 'yellow' | 'red';
+  endedEarly: boolean;
+  repsMissed: boolean;
+  sessionRpe: number | null;
+  pain: RunPain | null;
+  /** Minutes of running this session logged. */
+  runMinutes: number;
+}): Promise<Record<string, unknown> | null> {
+  const { db, item } = args;
+  if (!item.track || item.label === 'optional' || !item.dose_json?.rung) return null;
+  const { data: cycle } = await db.from('weekly_cycles')
+    .select('program_phases(program_id)').eq('id', item.weekly_cycle_id).maybeSingle();
+  const programId = (cycle as any)?.program_phases?.program_id ?? null;
+  if (!programId) return null;
+
+  const track = item.track as Track;
+  const { data: row } = await db.from('run_track_state').select('*')
+    .eq('program_id', programId).eq('track', track).maybeSingle();
+  const prior = row
+    ? baseStateForFinish({ state: trackStateOf(row), prev_state: row.prev_state ?? null,
+      last_session_id: row.last_session_id ?? null }, args.sessionId)
+    : newTrackState(track);
+
+  let longest30: number | null = null;
+  if (track === 'long') {
+    const since = addDays(args.today, -30);
+    const recent = ((await db.from('workout_sessions').select('id')
+      .eq('user_id', args.userId).eq('status', 'completed')
+      .gte('ended_at', `${since}T00:00:00Z`)).data ?? []) as { id: string }[];
+    const { cardioLogs } = await loadPerformanceLogs(db, recent.map(s => s.id));
+    const by = new Map<string, number>();
+    for (const c of cardioLogs as any[]) {
+      if (c.exercise_id === 'ex_run' && c.duration_seconds) {
+        by.set(c.session_id, (by.get(c.session_id) ?? 0) + c.duration_seconds / 60);
+      }
+    }
+    longest30 = Math.round(Math.max(args.runMinutes, ...by.values(), 0));
+  }
+
+  const rung = item.dose_json.rung;
+  const { state, reason_code } = advanceTrack(prior, {
+    phase: rung.phase, position: rung.position, dose: item.dose_json, lighter: !!rung.lighter,
+    variant: args.variant, ended_early: args.endedEarly, reps_missed: args.repsMissed,
+    session_rpe: args.sessionRpe, pain: args.pain, longest_30d_minutes: longest30,
+  });
+  return {
+    program_id: programId, track, state, prev_state: prior,
+    reason_code, rules_version: RUNNING_RULES_VERSION,
+  };
+}
+
 
 /** The week's context for the rules. */
 export function weekContextOf(
@@ -190,10 +319,17 @@ export function eligibilityFor(templates: WorkoutTemplate[], exercises: Exercise
   };
 }
 
-/** Easy erg sessions the athlete can do, shortest first, for the add-on. */
+/**
+ * Easy erg sessions the athlete can do, shortest first: the add-on, and what a
+ * run becomes when it cannot be run. Only sessions a `minutes` dose can set —
+ * one continuous erg effort — so the substitute is the run's own length.
+ */
 export function ergTemplatesFor(templates: WorkoutTemplate[], canUse: CanUse): string[] {
+  const ERGS = new Set(['ex_skierg', 'ex_rowerg', 'ex_spin_bike']);
+  const continuous = (t: WorkoutTemplate) => t.blocks.some(b => (b.rounds ?? 1) <= 1
+    && b.exercises.some(e => ERGS.has(e.exercise_id) && e.prescription_type === 'duration'));
   return templates
-    .filter(t => matchesStimulus(t, 'low_impact_aerobic') && canUse(t.id))
+    .filter(t => matchesStimulus(t, 'low_impact_aerobic') && continuous(t) && canUse(t.id))
     .sort((a, b) => a.estimated_minutes - b.estimated_minutes || a.id.localeCompare(b.id))
     .map(t => t.id);
 }
@@ -256,16 +392,23 @@ export async function planTracksWeek(args: {
   states?: Partial<Record<Track, TrackState>>;
 }): Promise<{ items: PlannedQueueItem[]; plan: RunningWeekPlan }> {
   const { db, state } = args;
-  const profile = runningProfileOf(state.profile, state.perceived_weaknesses);
-  const { runWeeks, history, cutover } = await loadRunHistory(db, args.userId, state, args.today);
+  const { runWeeks, history, cutover, daysWithoutRun } = await loadRunHistory(db, args.userId, state, args.today);
+  const rows = state.programId ? await loadTrackRows(db, state.programId) : {};
+  const states = args.states ?? await applyLayoff(db, rows,
+    daysWithoutRun, addDays(args.today, -(daysWithoutRun ?? 0)));
+  const profile = runningProfileOf(state.profile, state.perceived_weaknesses, {
+    pain: Object.values(states).some(s => s?.status === 'paused'),
+  });
   const canUse = eligibilityFor(args.templates, args.exercises, args.input);
   const plan = planRunningWeek({
     profile,
     week: weekContextOf(state, profile, state.available_equipment, cutover),
     history, runWeeks,
-    states: args.states ?? {},
+    states,
     canUse,
     ergTemplates: ergTemplatesFor(args.templates, canUse),
+    canRun: !args.input.low_impact_required
+      && state.available_equipment.some(e => e === 'treadmill' || e === 'outdoor'),
   });
 
   await writeWeekRequirements(db, state.currentCycle.id, state.stimulus_requirements, plan.requirements);

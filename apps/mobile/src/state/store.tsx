@@ -21,6 +21,7 @@ import {
   type EngineDecision, type EngineInput, type Energy, type VariantCode,
 } from '@pivot/engine';
 import { EXERCISES, TEMPLATES, SUBSTITUTIONS, exerciseById } from '../data/content';
+import type { RunPain } from '../data/sessionRepo';
 import { metricDetail, type MetricDetail } from '../data/metrics';
 import { EMPTY_PROFILE, type AthleteProfile } from '../data/profile';
 import { fetchProfile, saveProfile } from '../data/profileRepo';
@@ -182,6 +183,11 @@ interface State {
    */
   step_seconds: number[];
   session_rpe: number | null;
+  /**
+   * The finish screen's pain answer after a run. Health data: sent with the
+   * finish, never to analytics.
+   */
+  run_pain: RunPain | null;
   ended_early: boolean;
   /**
    * True from Start until the player's count-in ends.
@@ -288,6 +294,7 @@ const initialState: State = {
   step_seconds: [],
   entries: {},
   session_rpe: null,
+  run_pain: null,
   ended_early: false,
   counting_in: false,
   completed_client_id: null,
@@ -358,6 +365,7 @@ type Action =
   | { type: 'end_and_save'; local_date: string }
   | { type: 'end_and_discard' }
   | { type: 'set_rpe'; rpe: number }
+  | { type: 'set_run_pain'; pain: RunPain }
   | { type: 'back_to_today' }
   | { type: 'set_entry'; step: number; entry: SetEntry }
   | { type: 'toggle_metric'; key: string };
@@ -488,6 +496,7 @@ function reducer(s: State, a: Action): State {
         step_seconds: r.step_seconds,
         entries: r.entries,
         session_rpe: r.session_rpe,
+        run_pain: r.run_pain ?? null,
         ended_early: r.ended_early,
         counting_in: false,
         session_id: r.session_id,
@@ -545,10 +554,12 @@ function reducer(s: State, a: Action): State {
       };
     case 'set_rpe':
       return { ...s, session_rpe: a.rpe };
+    case 'set_run_pain':
+      return { ...s, run_pain: a.pain };
     case 'back_to_today':
       return {
         ...s, status: 'ready', step_index: 0, elapsed_seconds: 0, step_seconds: [],
-        entries: {}, session_rpe: null, counting_in: false, session_id: null, session_revision: 0,
+        entries: {}, session_rpe: null, run_pain: null, counting_in: false, session_id: null, session_revision: 0,
         /**
          * The override is spent. It meant "this is what I am doing today", and
          * today's session is now finished — left standing it kept forcing the
@@ -1269,6 +1280,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
       finish: {
         session_rpe: s.session_rpe,
+        run_pain: s.run_pain,
         ended_early: s.ended_early,
         ...actuals,
         splits,
@@ -1595,6 +1607,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       step_seconds: s.step_seconds,
       entries: s.entries,
       session_rpe: s.session_rpe,
+      run_pain: s.run_pain,
       ended_early: s.ended_early,
       session_id: s.session_id,
       session_revision: s.session_revision,
@@ -1608,7 +1621,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { persistActive(); }, [
     persistActive, state.status, state.step_index, state.entries,
-    state.session_id, state.session_revision, state.session_rpe, state.ended_early,
+    state.session_id, state.session_revision, state.session_rpe, state.run_pain, state.ended_early,
     state.performed,
   ]);
 

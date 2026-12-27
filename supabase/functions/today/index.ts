@@ -24,7 +24,7 @@ import {
   type QueueItem,
 } from '../_shared/queue.ts';
 import {
-  eligibilityFor, planTracksWeek, runTracksEnabled, swapTrackItemWith,
+  eligibilityFor, loadTrackRows, planTracksWeek, runTracksEnabled, swapTrackItemWith,
 } from '../_shared/running-week.ts';
 import { pickOpportunities } from '../_shared/opportunities.ts';
 import { todayCandidateTiers } from '../_shared/today-candidates.ts';
@@ -389,6 +389,21 @@ Deno.serve(async (req) => {
       }, 0)),
     };
 
+    /**
+     * Where the running tracks stand, for the one thing Today has to ask about
+     * them: whether running is paused for pain, and so whether to offer "I'm
+     * pain-free". Null with the tracks off, or before the program has any.
+     */
+    const trackRows = tracks && state.programId ? await loadTrackRows(db, state.programId) : {};
+    const run_tracks = Object.keys(trackRows).length
+      ? {
+          paused: Object.values(trackRows).some(r => r?.status === 'paused'),
+          tracks: Object.values(trackRows).map(r => ({
+            track: r.track, status: r.status, last_reason_code: r.last_reason_code ?? null,
+          })),
+        }
+      : null;
+
     // Audit row. Written on every decision, not only on adaptations.
     await db.from('adaptation_events').insert({
       user_id: user.id,
@@ -441,6 +456,7 @@ Deno.serve(async (req) => {
       },
       /** Seven-day volume. See the note where it is computed. */
       training_7d,
+      run_tracks,
       /**
        * The comparable running sessions behind a pace claim, or null when the
        * window holds nothing that qualifies. Coach says so rather than

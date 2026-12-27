@@ -21,7 +21,8 @@ import {
   NO_HISTORY_FRACTION, OPTIONAL_RUN_AT, OPTIONAL_RUN_CLEAN_WEEKS, PHASE_CHANGE_LIMIT,
   RAMP_CLEAN_WEEKS, RAMP_MIN_WEEKS_BETWEEN, RUNNER_LEVEL_AT, RUNNING_INPUT_DEFAULTS,
   SESSION_TABLE, SPACING_ADVICE, STATIONS, STRENGTH_CAP_BY_PHASE, TAPER_MAX_RUNS,
-  ERG_ADDON_MINUTES, RACE_WEEK_EASY_MINUTES, type StationOption,
+  ERG_ADDON_MINUTES, RACE_WEEK_EASY_MINUTES, LAYOFF_STEP_BACK_DAYS, LITTLE_PAIN_PAUSE_AFTER,
+  type StationOption,
 } from './running-config.ts';
 import LADDERS from '../../../data/running-ladders.json' with { type: 'json' };
 
@@ -383,7 +384,16 @@ export interface TrackState {
   /** Long only: the next Long run in minutes, before the phase caps it. */
   long_minutes: number | null;
   consecutive_misses: number;
-  status: 'active' | 'paused';
+  /**
+   * `paused` after pain: the track's runs become easy low-impact work until
+   * the athlete confirms they are pain-free. `resuming` after that: one rung
+   * lower, and the next session on the track is an easy run.
+   */
+  status: 'active' | 'paused' | 'resuming';
+  /** "A little" pain reports in a row. */
+  little_pain: number;
+  /** The last session completed with no RPE logged: the next one advances. */
+  awaiting_effort: boolean;
 }
 
 /** What the athlete has actually run, for the caps that read it. */
@@ -435,7 +445,9 @@ export type RungReason =
   | 'RUN_EXTENDED'
   | 'RUN_HOLD_LIGHTER_WEEK'
   | 'RUN_CALENDAR'
-  | 'RUN_WALK_START';
+  | 'RUN_WALK_START'
+  | 'RUN_RESUME_EASY'
+  | 'RUN_SUBSTITUTED';
 
 export interface TrackRung {
   track: Track;
@@ -490,6 +502,15 @@ export function ladderFor(
 
 const perRepMinutes = (d: { rep_minutes?: number; rep_meters?: number }) =>
   d.rep_minutes ?? ((d.rep_meters ?? 0) / 1000) * MINUTES_PER_KM_ESTIMATE;
+
+/**
+ * A session's hard running, for the 25% rule, or null where it has none to
+ * measure — a simulation is its own stations, and a Long run is minutes.
+ */
+export function measuredHardRunning(dose: RunDose) {
+  const h = hardRunning(dose);
+  return h.hard_minutes > 0 ? h : null;
+}
 
 /** The hard running in a dose, in minutes and in metres. */
 export function hardRunning(dose: Pick<RunDose, 'reps' | 'rep_minutes' | 'rep_meters'>) {
@@ -596,7 +617,10 @@ export function rungForWeek(
     return {
       track: slot.track, role: slot.role, rank: slot.rank,
       rung_id: rung.id, template_id,
-      dose: { ...dose, label: labelFor(rung.kind, dose) },
+      dose: {
+        ...dose, label: labelFor(rung.kind, dose),
+        rung: { phase: week.phase, position, lighter: week.lighter },
+      },
       reason_code: reason,
       advice: adviceFor(slot.track, rung.kind, week.profile),
       phase: week.phase, position,
@@ -619,6 +643,13 @@ export function rungForWeek(
       pick(ids, dose), dose, state ? 'RUN_CURRENT' : 'RUN_START', position);
   }
 
+  // Back from pain: the first session on a hard track is an easy run.
+  if (state?.status === 'resuming') {
+    const dose = { minutes: LADDERS.easy.minutes[1], rpe: '3-4' };
+    return done({ id: `${slot.track}.resume`, kind: 'easy' }, pick(LADDERS.easy.templates, dose), dose,
+      'RUN_RESUME_EASY', state.position);
+  }
+
   const track = slot.track;
   const ladder = ladderFor(track, week.phase, profile);
   if (!ladder?.length) return null;
@@ -633,8 +664,10 @@ export function rungForWeek(
     position = state.position;
     reason = position >= ladder.length ? 'RUN_EXTENDED' : 'RUN_CURRENT';
   } else if (state?.phase) {
+    // Behind: the last rung of the phase before was never completed (a
+    // completed last rung leaves the position one past it).
     const before = ladderFor(track, state.phase, profile);
-    const behind = !!before?.length && state.position < before.length - 1;
+    const behind = !!before?.length && state.position < before.length;
     position = behind ? -1 : 0;
     reason = behind ? 'RUN_PHASE_ENTRY_REDUCED' : 'RUN_PHASE_ENTRY';
   } else {
@@ -736,7 +769,10 @@ function longRung(
   // A new runner who cannot yet run 20 minutes starts on run-walk.
   if (level === 'new' && state?.long_minutes == null && recent < LONG_MIN_MINUTES) {
     const rw = LADDERS.long.run_walk;
-    return done(rw, pick(rw.templates, {}), {}, 'RUN_WALK_START', 0);
+    const runWalk = pick(rw.templates, {});
+    if (runWalk) return done(rw, runWalk, {}, 'RUN_WALK_START', 0);
+    // Run-walk's walking intervals are on a treadmill. Without one, the
+    // shortest continuous Long run stands in.
   }
   const minutes = longMinutes(state, week, history, level);
   const reason: RungReason = CALENDAR_PHASES.includes(week.phase) ? 'RUN_CALENDAR'
@@ -798,6 +834,12 @@ export function planRunningWeek(args: {
   canUse: CanUse;
   /** Easy erg templates the athlete can do, in preference order, for the add-on. */
   ergTemplates: string[];
+  /**
+   * Whether the athlete can run at all this week: running equipment (a
+   * treadmill or outdoors) and no low-impact requirement. When they cannot,
+   * each run becomes the same minutes and effort on an erg.
+   */
+  canRun: boolean;
 }): RunningWeekPlan {
   const { profile, week, history, states } = args;
   const budget = weeklySessionBudget(profile, week.phase);
@@ -811,12 +853,19 @@ export function planRunningWeek(args: {
   const used = new Set<string>();
   const rungs: TrackRung[] = [];
   const unfilled: Track[] = [];
+  // Pain on any track pauses all hard running: every run this week is easy
+  // low-impact work until the athlete confirms they are pain-free.
+  const paused = Object.values(states).some(s => s?.status === 'paused');
   for (const slot of slots) {
-    const rung = rungForWeek(slot, states[slot.track] ?? null, week, history,
-      { canUse: args.canUse, used });
-    if (!rung) { if (slot.role !== 'optional') unfilled.push(slot.track); continue; }
-    used.add(rung.template_id);
-    rungs.push(rung);
+    const state = states[slot.track] ?? null;
+    const rung = paused || !args.canRun ? null
+      : rungForWeek(slot, state, week, history, { canUse: args.canUse, used });
+    if (rung) { used.add(rung.template_id); rungs.push(rung); continue; }
+    const sub = paused || !args.canRun
+      ? substituteRung(slot, state, week, history, used, args.ergTemplates, paused ? 'pain' : 'low_impact')
+      : null;
+    if (sub) { used.add(sub.template_id); rungs.push(sub); continue; }
+    if (slot.role !== 'optional') unfilled.push(slot.track);
   }
 
   const sessions: PlannedTrackSession[] = rungs.map(r => ({
@@ -859,4 +908,211 @@ export function planRunningWeek(args: {
   });
 
   return { budget, count, slots, rungs, sessions, requirements, unfilled };
+}
+
+/**
+ * A run done on an erg: the rung the athlete would have run, at its minutes,
+ * on the first easy erg session the week has not used. `low_impact` keeps the
+ * rung's effort; `pain` is easy. The week is credited and the rung holds
+ * (`RUN_REPEAT_SUBSTITUTED`): an erg is never progress on a run track.
+ */
+function substituteRung(
+  slot: TrackSlot, state: TrackState | null, week: WeekContext, history: TrackHistory,
+  used: Set<string>, ergTemplates: string[], why: 'low_impact' | 'pain',
+): TrackRung | null {
+  const wouldBe = rungForWeek(slot, state, week, history, { canUse: () => true, used: new Set() });
+  const template_id = ergTemplates.find(t => !used.has(t));
+  if (!wouldBe || !template_id) return null;
+  const { hard_minutes } = hardRunning(wouldBe.dose);
+  // Warm-up and cool-down on top of the hard running, as the run would have had.
+  const minutes = wouldBe.dose.minutes ?? Math.round(hard_minutes * 1.3 + 17);
+  const rpe = why === 'pain' ? '3-4' : wouldBe.dose.rpe ?? '3-4';
+  const label = why === 'pain'
+    ? `Easy erg ${minutes} min, in place of ${wouldBe.dose.label}`
+    : `${wouldBe.dose.label}, on an erg (${minutes} min)`;
+  return {
+    ...wouldBe, template_id,
+    dose: { minutes, rpe, label, substitute: why, rung: wouldBe.dose.rung },
+    reason_code: 'RUN_SUBSTITUTED',
+    advice: SPACING_ADVICE.easy,
+  };
+}
+
+/* -------------------------------------------------------- progression --- */
+
+/** Why a track moved, or did not, after a session (docs/running-coach.md). */
+export type ProgressionReason =
+  | 'RUN_PAUSED_PAIN'
+  | 'RUN_REPEAT_PAIN_LITTLE'
+  | 'RUN_REPEAT_SUBSTITUTED'
+  | 'RUN_HOLD_LIGHTER_WEEK'
+  | 'RUN_REPEAT_REDUCED'
+  | 'RUN_STEP_BACK'
+  | 'RUN_REPEAT_MISSED'
+  | 'RUN_REPEAT_NO_EFFORT'
+  | 'RUN_ADVANCE'
+  | 'RUN_RESUMED'
+  | 'RUN_STEP_BACK_LAYOFF';
+
+export type RunPain = 'none' | 'little' | 'yes';
+
+/** One finished session on a track, as the progression rules read it. */
+export interface RunResult {
+  /** The rung the session was on (from its queue item). */
+  phase: PhaseType;
+  position: number;
+  /** The dose it was run at. */
+  dose: RunDose;
+  lighter: boolean;
+  /** green, yellow (Express) or red (Micro). */
+  variant: 'green' | 'yellow' | 'red';
+  ended_early: boolean;
+  /** Fewer steps done than prescribed. */
+  reps_missed: boolean;
+  session_rpe: number | null;
+  pain: RunPain | null;
+  /** Long only: the longest completed run in the last 30 days, this one included. */
+  longest_30d_minutes?: number | null;
+}
+
+/**
+ * The state a finish is decided from. A first finish starts from the track as
+ * it stands; a replayed or corrected finish of the session that last moved
+ * the track starts from the state before it, so the decision is made once and
+ * a correction (the RPE arriving late, say) replaces it rather than stacking
+ * on top of it.
+ */
+export function baseStateForFinish(
+  row: { state: TrackState; prev_state: TrackState | null; last_session_id: string | null },
+  sessionId: string,
+): TrackState {
+  return row.last_session_id === sessionId && row.prev_state ? row.prev_state : row.state;
+}
+
+/** A fresh track, before its first session. */
+export function newTrackState(track: Track): TrackState {
+  return {
+    track, phase: null, position: 0, long_minutes: null, consecutive_misses: 0,
+    status: 'active', little_pain: 0, awaiting_effort: false,
+  };
+}
+
+/** The top of a dose's RPE: "6-7" is 7. */
+export function rpeCeiling(dose: RunDose): number | null {
+  const nums = (dose.rpe ?? '').match(/\d+/g)?.map(Number) ?? [];
+  return nums.length ? Math.max(...nums) : null;
+}
+
+/**
+ * The track after one finished session, and why. Checked top to bottom, the
+ * first match deciding:
+ *
+ *   pain                          pause, swap to low-impact work   RUN_PAUSED_PAIN
+ *   "a little" pain               repeat, ask again                RUN_REPEAT_PAIN_LITTLE
+ *   done on an erg                repeat, no miss                  RUN_REPEAT_SUBSTITUTED
+ *   lighter week                  keep the rung                    RUN_HOLD_LIGHTER_WEEK
+ *   Express or Micro              repeat, no miss                  RUN_REPEAT_REDUCED
+ *   second miss in a row          step back one rung               RUN_STEP_BACK
+ *   ended early, reps missed,     repeat, record a miss            RUN_REPEAT_MISSED
+ *     or RPE above target
+ *   no RPE logged                 repeat once, then advance        RUN_REPEAT_NO_EFFORT
+ *   at or under target RPE        advance one rung                 RUN_ADVANCE
+ *
+ * Five "a little" in a row count as pain (`LITTLE_PAIN_PAUSE_AFTER`). Peak,
+ * Taper and Race week follow the calendar, so advancing there moves nothing.
+ * Pure: a replayed or corrected finish is applied to the state from before the
+ * session, never on top of its own result.
+ */
+export function advanceTrack(
+  prior: TrackState, result: RunResult,
+): { state: TrackState; reason_code: ProgressionReason } {
+  // A Long run in a lighter or calendar week is a share of the block, not the
+  // track's own next run, so it never becomes the track's minutes.
+  const scaled = result.lighter || CALENDAR.includes(result.phase);
+  const at: TrackState = {
+    ...prior,
+    phase: result.phase,
+    position: prior.track === 'long' ? prior.position : result.position,
+    long_minutes: prior.track === 'long' && !scaled
+      ? (result.dose.minutes ?? prior.long_minutes) : prior.long_minutes,
+  };
+  const out = (state: Partial<TrackState>, reason_code: ProgressionReason) =>
+    ({ state: { ...at, ...state }, reason_code });
+
+  if (prior.status === 'resuming') {
+    return out({ status: 'active', little_pain: 0, consecutive_misses: 0, awaiting_effort: false }, 'RUN_RESUMED');
+  }
+  if (result.pain === 'yes'
+      || (result.pain === 'little' && prior.little_pain + 1 >= LITTLE_PAIN_PAUSE_AFTER)) {
+    return out({ status: 'paused', little_pain: 0 }, 'RUN_PAUSED_PAIN');
+  }
+  if (result.pain === 'little') {
+    return out({ little_pain: prior.little_pain + 1 }, 'RUN_REPEAT_PAIN_LITTLE');
+  }
+  const clear = { little_pain: 0 };
+  if (result.dose.substitute) return out(clear, 'RUN_REPEAT_SUBSTITUTED');
+  if (result.lighter) return out(clear, 'RUN_HOLD_LIGHTER_WEEK');
+  if (result.variant !== 'green') return out(clear, 'RUN_REPEAT_REDUCED');
+
+  const ceiling = rpeCeiling(result.dose);
+  const missed = result.ended_early || result.reps_missed
+    || (result.session_rpe != null && ceiling != null && result.session_rpe > ceiling);
+  if (missed && prior.consecutive_misses + 1 >= 2) {
+    return out({ ...clear, ...stepBack(at), consecutive_misses: 0, awaiting_effort: false }, 'RUN_STEP_BACK');
+  }
+  if (missed) {
+    return out({ ...clear, consecutive_misses: prior.consecutive_misses + 1, awaiting_effort: false },
+      'RUN_REPEAT_MISSED');
+  }
+  if (result.session_rpe == null && !prior.awaiting_effort) {
+    return out({ ...clear, awaiting_effort: true }, 'RUN_REPEAT_NO_EFFORT');
+  }
+  return out({ ...clear, ...stepUp(at, result), consecutive_misses: 0, awaiting_effort: false }, 'RUN_ADVANCE');
+}
+
+const CALENDAR: PhaseType[] = ['peak', 'taper', 'race'];
+
+function stepUp(at: TrackState, result: RunResult): Partial<TrackState> {
+  if (at.track === 'long') {
+    const longest = Math.max(result.longest_30d_minutes ?? 0, result.dose.minutes ?? 0);
+    // Run-walk graduates to 20 minutes of continuous running.
+    if (result.dose.minutes == null) return { long_minutes: LONG_MIN_MINUTES };
+    if (CALENDAR.includes(result.phase)) return {};
+    return { long_minutes: Math.max(at.long_minutes ?? 0, nextLongMinutes(longest)) };
+  }
+  if (CALENDAR.includes(result.phase)) return {};
+  return { position: at.position + 1 };
+}
+
+function stepBack(at: TrackState, rungs = 1): Partial<TrackState> {
+  if (at.track === 'long') {
+    let minutes = at.long_minutes ?? LONG_MIN_MINUTES;
+    for (let i = 0; i < rungs; i++) minutes = Math.max(LONG_MIN_MINUTES, minutes - Math.min(5, Math.floor(minutes * 0.1)));
+    return { long_minutes: minutes };
+  }
+  return { position: Math.max(0, at.position - rungs) };
+}
+
+/**
+ * Time off: 14 days with no completed run steps every track back one rung,
+ * 28 days back two (and the ramp returns to its starting run count, which
+ * `runCountThisWeek` reads as a `layoff` week).
+ */
+export function layoffStepBack(
+  states: Partial<Record<Track, TrackState>>, daysWithoutRun: number | null,
+): { states: Partial<Record<Track, TrackState>>; rungs: number } {
+  const [one, two] = LAYOFF_STEP_BACK_DAYS;
+  const rungs = daysWithoutRun == null ? 0 : daysWithoutRun >= two ? 2 : daysWithoutRun >= one ? 1 : 0;
+  if (!rungs) return { states, rungs };
+  const out: Partial<Record<Track, TrackState>> = {};
+  for (const [track, state] of Object.entries(states) as [Track, TrackState][]) {
+    out[track] = { ...state, ...stepBack(state, rungs), consecutive_misses: 0 };
+  }
+  return { states: out, rungs };
+}
+
+/** A paused athlete confirms they are pain-free: one rung lower, then an easy run. */
+export function resumeTrack(state: TrackState): TrackState {
+  if (state.status !== 'paused') return state;
+  return { ...state, ...stepBack(state), status: 'resuming', little_pain: 0, consecutive_misses: 0 };
 }

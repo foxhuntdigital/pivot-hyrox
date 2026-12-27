@@ -309,14 +309,14 @@ select 'first finish credits: ' || (public.complete_workout_tx(
   format('[{"block_order":0,"exercise_id":"%s","set_index":0,"actual_reps":10}]', :'ex')::jsonb,
   '[]'::jsonb,
   '[{"index":0,"block_order":0,"label":"Squat","seconds":60,"cumulative_seconds":60}]'::jsonb,
-  'bbbbbbbb-0000-0000-0000-000000000003', 'aerobic_durability'
+  'bbbbbbbb-0000-0000-0000-000000000003', 'aerobic_durability', null, null, null
 )->>'credited_stimulus');
 
 -- Replay at the same revision: the outbox retrying a finish that landed.
 select 'replay is recognised: ' || (public.complete_workout_tx(
   'bbbbbbbb-0000-0000-0000-000000000005', 1, 7, null, false,
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, null,
-  'bbbbbbbb-0000-0000-0000-000000000003', 'aerobic_durability'
+  'bbbbbbbb-0000-0000-0000-000000000003', 'aerobic_durability', null, null, null
 )->>'replayed');
 
 -- A correction at a higher revision: rewrites the record, credits nothing more.
@@ -326,7 +326,7 @@ select 'correction credits again: ' || coalesce(public.complete_workout_tx(
   format('[{"block_order":0,"exercise_id":"%s","set_index":0,"actual_reps":12}]', :'ex')::jsonb,
   '[]'::jsonb,
   '[{"index":0,"block_order":0,"label":"Squat","seconds":55,"cumulative_seconds":55}]'::jsonb,
-  'bbbbbbbb-0000-0000-0000-000000000003', 'aerobic_durability'
+  'bbbbbbbb-0000-0000-0000-000000000003', 'aerobic_durability', null, null, null
 )->>'credited_stimulus', 'nothing (correct — already counted)');
 
 select 'exposures after three finishes (want 1): ' || completed_exposures
@@ -370,7 +370,7 @@ begin
     '[]'::jsonb,
     '[{"block_order":0,"exercise_id":"ex_does_not_exist","set_index":0,"actual_reps":10}]'::jsonb,
     '[]'::jsonb, '[]'::jsonb,
-    'bbbbbbbb-0000-0000-0000-000000000003', 'aerobic_durability');
+    'bbbbbbbb-0000-0000-0000-000000000003', 'aerobic_durability', null, null, null);
   raise notice 'bad log insert was accepted: FAILED';
 exception when foreign_key_violation then
   null;
@@ -469,7 +469,7 @@ select 'finish with speeds: ' || (public.complete_workout_tx(
     {"block_order":0,"exercise_id":"ex_run","duration_seconds":350,"distance_meters":1000,"treadmill_speed":12,"speed_unit":"kmh","surface":"treadmill","source":"manual"},
     {"block_order":0,"exercise_id":"ex_run","duration_seconds":290,"distance_meters":1000,"surface":"outdoor"},
     {"block_order":0,"exercise_id":"ex_run","duration_seconds":290,"distance_meters":1000,"treadmill_speed":65,"speed_unit":"mph","surface":"treadmill"}]'::jsonb,
-  null, null, null)->>'status');
+  null, null, null, null, 'fresh', null)->>'status');
 select 'paces (want 344 / 300 / none / none): ' || string_agg(coalesce(round(pace_seconds_per_km)::text, 'none'), ' / ' order by ord)
   from (select l.*, row_number() over () as ord from public.cardio_logs l
           join public.session_blocks b on b.id = l.session_block_id
@@ -533,4 +533,67 @@ begin
 exception when check_violation then
   raise notice 'four doubles rejected: ok';
 end $$;
+SQL
+
+echo
+echo "=== running tracks (0032, 0033) ==="
+# A run moves its track once. The first finish writes the decision and keeps
+# the state it came from; a correction of the same session replaces the
+# decision; a replay writes nothing; and a correction of an older session
+# leaves a track a newer one has moved alone.
+psql -X -A -t -v ON_ERROR_STOP=1 -d "$DB" <<'SQL'
+\set QUIET on
+insert into public.session_queue_items
+  (id, weekly_cycle_id, workout_template_id, stimulus_type, rank, track, rung_id, dose_json, label, advice)
+  values ('dddddddd-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000003',
+          (select id from content.workout_templates limit 1), 'track_quality', 2, 'quality',
+          'quality.build.1', '{"reps":4,"rep_minutes":6,"rpe":"6-7","label":"Threshold 4x6 min"}'::jsonb,
+          'key', 'Leave a day between this and your other hard run or heavy legs.');
+insert into public.stimulus_requirements (weekly_cycle_id, stimulus_type, target_exposures, priority)
+  values ('bbbbbbbb-0000-0000-0000-000000000003', 'track_quality', 1, 1);
+insert into public.workout_sessions
+  (id, user_id, queue_item_id, template_id, variant_code, snapshot_json, status, started_at)
+  select 'dddddddd-0000-0000-0000-000000000002', user_id, 'dddddddd-0000-0000-0000-000000000001',
+         (select id from content.workout_templates limit 1), 'green', '{}'::jsonb, 'active', now()
+    from public.programs where id = 'bbbbbbbb-0000-0000-0000-000000000001';
+insert into public.session_blocks (session_id, block_order, block_type, prescribed_json)
+  values ('dddddddd-0000-0000-0000-000000000002', 0, 'run', '{}'::jsonb);
+\set QUIET off
+select 'label check rejects a stray value: ' || (select count(*) = 0 from public.session_queue_items where label not in ('key','supporting','optional'));
+-- First finish, provisional: no RPE yet, so the track waits for effort.
+select 'first finish credits (want track_quality): ' || (public.complete_workout_tx(
+  'dddddddd-0000-0000-0000-000000000002', 1, null, null, false, '[]'::jsonb, '[]'::jsonb,
+  '[{"block_order":0,"exercise_id":"ex_run","duration_seconds":360,"distance_meters":1200,"surface":"outdoor"}]'::jsonb,
+  null, 'bbbbbbbb-0000-0000-0000-000000000003', 'track_quality', null, 'fresh',
+  '{"program_id":"bbbbbbbb-0000-0000-0000-000000000001","track":"quality","reason_code":"RUN_REPEAT_NO_EFFORT","rules_version":"1.0.0",
+    "state":{"phase":"build","position":0,"consecutive_misses":0,"status":"active","little_pain":0,"awaiting_effort":true},
+    "prev_state":{"phase":"build","position":0,"consecutive_misses":0,"status":"active","little_pain":0,"awaiting_effort":false}}'::jsonb
+)->>'credited_stimulus');
+select 'track after the first finish (want 0 / true): ' || position || ' / ' || awaiting_effort
+  from public.run_track_state where track = 'quality';
+-- The final finish, with the RPE: decided again from the kept state.
+select 'correction moves the track once (want RUN_ADVANCE): ' || (public.complete_workout_tx(
+  'dddddddd-0000-0000-0000-000000000002', 2, 7, null, false, '[]'::jsonb, '[]'::jsonb,
+  '[{"block_order":0,"exercise_id":"ex_run","duration_seconds":360,"distance_meters":1200,"surface":"outdoor"}]'::jsonb,
+  null, 'bbbbbbbb-0000-0000-0000-000000000003', 'track_quality', 'none', 'fresh',
+  '{"program_id":"bbbbbbbb-0000-0000-0000-000000000001","track":"quality","reason_code":"RUN_ADVANCE","rules_version":"1.0.0",
+    "state":{"phase":"build","position":1,"consecutive_misses":0,"status":"active","little_pain":0,"awaiting_effort":false}}'::jsonb
+)->>'track_reason_code');
+select 'track after the correction (want 1 / false / none): ' || t.position || ' / ' || t.awaiting_effort || ' / ' || s.run_pain
+  from public.run_track_state t join public.workout_sessions s on s.id = t.last_session_id where t.track = 'quality';
+select 'requirement credited once (want 1): ' || completed_exposures
+  from public.stimulus_requirements
+ where weekly_cycle_id = 'bbbbbbbb-0000-0000-0000-000000000003' and stimulus_type = 'track_quality';
+-- A replay at the same revision writes nothing.
+select 'replay is recognised: ' || (public.complete_workout_tx(
+  'dddddddd-0000-0000-0000-000000000002', 2, 7, null, false, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb,
+  null, 'bbbbbbbb-0000-0000-0000-000000000003', 'track_quality', 'none', 'fresh',
+  '{"program_id":"bbbbbbbb-0000-0000-0000-000000000001","track":"quality","reason_code":"RUN_ADVANCE","rules_version":"1.0.0",
+    "state":{"phase":"build","position":2}}'::jsonb
+)->>'replayed');
+select 'track after the replay (want 1): ' || position from public.run_track_state where track = 'quality';
+select 'fresh run recorded: ' || run_context
+  from public.cardio_logs l join public.session_blocks b on b.id = l.session_block_id
+ where b.session_id = 'dddddddd-0000-0000-0000-000000000002' limit 1;
+select 'rls on run_track_state: ' || rowsecurity from pg_tables where tablename = 'run_track_state';
 SQL
