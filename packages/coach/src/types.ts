@@ -208,6 +208,45 @@ export interface CoachServices {
   week(): { day: string; template: string; minutes: number; priority: number; stimulus: string }[];
   /** A versioned race definition, or null when none is published for the race. */
   raceDefinition(): { version: string; division: string; stations: string[] } | null;
+  /**
+   * The running coach's decisions, for Coach to explain (docs/running-coach.md).
+   * Optional: absent where the server does not plan with running tracks.
+   */
+  running?(): CoachRunning | null;
+}
+
+/**
+ * Today's running rung and where the tracks stand. Every value was decided by
+ * the running rules; Coach restates and explains, and may change none of it.
+ */
+export interface CoachRunning {
+  /** Today's session, when it is a running rung. */
+  session: {
+    track: string;
+    role: 'key' | 'supporting' | 'optional' | null;
+    label: string;
+    rung_id: string | null;
+    /** Why this rung this week. */
+    reason_code: string | null;
+    advice: string | null;
+  } | null;
+  /** Each track's status and its last move. */
+  tracks: { track: string; status: string; last_reason_code: string | null }[];
+  /** Effort, or a pace range once earned. Null when today is not a run. */
+  target: {
+    stage: 'effort' | 'range' | 'info';
+    rpe: string | null;
+    cue: string;
+    range?: { fast: number; slow: number };
+    speed?: { slow: number; fast: number; unit: string };
+    source?: string;
+    label?: string;
+    note?: string;
+  } | null;
+  /** The goal beside current fitness. Never a target. */
+  goal_check: { text: string; estimate: number; goal: number; from: string } | null;
+  /** Plain meanings of the reason codes above. */
+  reasons: Record<string, string>;
 }
 
 /** One movement's suggestion, named rather than keyed — Coach speaks names. */

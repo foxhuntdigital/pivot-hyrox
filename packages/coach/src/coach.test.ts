@@ -278,3 +278,34 @@ test('an unknown decision shape does not crash the trim', () => {
   assert.equal(trimmed.kind, 'no_session');
   assert.equal(trimmed.guidance, 'rest');
 });
+
+/* ------------------------------------------------------- running tracks --- */
+
+const RUNNING = {
+  session: {
+    track: 'long', role: 'key' as const, label: 'Long run 58 min', rung_id: 'long.58',
+    reason_code: 'RUN_CURRENT', advice: 'Best on fresh legs. Keep the next day easy.',
+  },
+  tracks: [{ track: 'long', status: 'active', last_reason_code: 'RUN_ADVANCE' }],
+  target: { stage: 'effort' as const, rpe: '3-4', cue: 'You can hold a conversation.' },
+  goal_check: null,
+  reasons: { RUN_CURRENT: 'The rung the athlete is on.', RUN_ADVANCE: 'Moved up one rung.' },
+};
+
+test('today’s running rung reaches Coach with its reasons and a do-not-change note', () => {
+  const { tools } = route('explain_today', {}, { ...services, running: () => RUNNING });
+  assert.deepEqual(tools.running, RUNNING);
+  assert.match(String(tools.running_note), /Never choose, change or suggest/);
+  assert.match(String(tools.running_note), /give no pace/);
+});
+
+test('a progress question gets the pace status and goal check, never a plan change', () => {
+  const { tools, action } = route('ask_progress', {}, { ...services, running: () => RUNNING });
+  assert.deepEqual((tools.running as any).target, RUNNING.target);
+  assert.notEqual(action?.action_type, 'propose_plan_change');
+});
+
+test('without running tracks Coach sees nothing about them', () => {
+  const { tools } = route('explain_today', {}, services);
+  assert.equal(tools.running, undefined);
+});

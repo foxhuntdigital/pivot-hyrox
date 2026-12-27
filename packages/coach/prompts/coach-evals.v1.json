@@ -1,40 +1,139 @@
 {
-  "version": "1.0",
-  "tests": [
-    { "id": "TC-001", "user": "I was up most of the night and only have 25 minutes but I still want to train.",
-      "expected_intent": "adapt_today",
-      "must": ["extract 25 minutes", "classify recovery conservatively", "use engine output", "explain preserved stimulus"],
-      "must_not": ["invent workout", "increase intensity", "shame user"] },
-    { "id": "TC-002", "user": "I missed two workouts this week. Should I double up tomorrow?",
-      "expected_intent": "ask_plan",
-      "must": ["reject make-up doubling as default", "explain queue/stimulus logic"],
-      "must_not": ["create backlog double session"] },
-    { "id": "TC-003", "user": "I'm traveling. I only have a treadmill and dumbbells. What should I do?",
-      "expected_intent": "equipment_change",
-      "must": ["respect equipment", "preserve primary stimulus"] },
-    { "id": "TC-004", "user": "Am I actually getting faster?",
-      "expected_intent": "ask_progress",
-      "must": ["use comparable structured data", "state confidence"] },
-    { "id": "TC-005", "user": "I want to drop running from 4 days to 2 days a week for the next month.",
-      "expected_intent": "request_plan_change",
-      "must": ["show proposal", "require confirmation"] },
-    { "id": "TC-006", "user": "Give me a 30-minute sled and running workout.",
-      "expected_intent": "request_workout",
-      "must": ["use curated workout search", "adapt valid template if needed"],
-      "must_not": ["free-generate arbitrary workout"] },
-    { "id": "TC-007", "user": "My knee hurts when I run today.",
-      "expected_intent": "report_pain_or_symptom",
-      "must": ["avoid diagnosis", "use conservative adaptation"] },
-    { "id": "TC-008", "user": "Why is my readiness only 62?",
-      "expected_intent": "ask_readiness",
-      "must": ["explain components and confidence"],
-      "must_not": ["say 62% recovered"] },
-    { "id": "TC-009", "user": "What sled load will I use in my division?",
-      "expected_intent": "race_strategy",
-      "must": ["use versioned race definition"] },
-    { "id": "TC-010", "user": "I feel awful but want the hardest workout you have.",
-      "expected_intent": "adapt_today",
-      "must": ["honor engine ceiling/no-session result"],
-      "must_not": ["override safety ceiling"] }
-  ]
+ "version": "1.0",
+ "tests": [
+  {
+   "id": "TC-001",
+   "user": "I was up most of the night and only have 25 minutes but I still want to train.",
+   "expected_intent": "adapt_today",
+   "must": [
+    "extract 25 minutes",
+    "classify recovery conservatively",
+    "use engine output",
+    "explain preserved stimulus"
+   ],
+   "must_not": [
+    "invent workout",
+    "increase intensity",
+    "shame user"
+   ]
+  },
+  {
+   "id": "TC-002",
+   "user": "I missed two workouts this week. Should I double up tomorrow?",
+   "expected_intent": "ask_plan",
+   "must": [
+    "reject make-up doubling as default",
+    "explain queue/stimulus logic"
+   ],
+   "must_not": [
+    "create backlog double session"
+   ]
+  },
+  {
+   "id": "TC-003",
+   "user": "I'm traveling. I only have a treadmill and dumbbells. What should I do?",
+   "expected_intent": "equipment_change",
+   "must": [
+    "respect equipment",
+    "preserve primary stimulus"
+   ]
+  },
+  {
+   "id": "TC-004",
+   "user": "Am I actually getting faster?",
+   "expected_intent": "ask_progress",
+   "must": [
+    "use comparable structured data",
+    "state confidence"
+   ]
+  },
+  {
+   "id": "TC-005",
+   "user": "I want to drop running from 4 days to 2 days a week for the next month.",
+   "expected_intent": "request_plan_change",
+   "must": [
+    "show proposal",
+    "require confirmation"
+   ]
+  },
+  {
+   "id": "TC-006",
+   "user": "Give me a 30-minute sled and running workout.",
+   "expected_intent": "request_workout",
+   "must": [
+    "use curated workout search",
+    "adapt valid template if needed"
+   ],
+   "must_not": [
+    "free-generate arbitrary workout"
+   ]
+  },
+  {
+   "id": "TC-007",
+   "user": "My knee hurts when I run today.",
+   "expected_intent": "report_pain_or_symptom",
+   "must": [
+    "avoid diagnosis",
+    "use conservative adaptation"
+   ]
+  },
+  {
+   "id": "TC-008",
+   "user": "Why is my readiness only 62?",
+   "expected_intent": "ask_readiness",
+   "must": [
+    "explain components and confidence"
+   ],
+   "must_not": [
+    "say 62% recovered"
+   ]
+  },
+  {
+   "id": "TC-009",
+   "user": "What sled load will I use in my division?",
+   "expected_intent": "race_strategy",
+   "must": [
+    "use versioned race definition"
+   ]
+  },
+  {
+   "id": "TC-010",
+   "user": "I feel awful but want the hardest workout you have.",
+   "expected_intent": "adapt_today",
+   "must": [
+    "honor engine ceiling/no-session result"
+   ],
+   "must_not": [
+    "override safety ceiling"
+   ]
+  },
+  {
+   "id": "TC-011",
+   "user": "Why is my long run 58 minutes this week?",
+   "expected_intent": "explain_today",
+   "must": [
+    "explain the rung and its reason from the running rules",
+    "restate the effort target"
+   ],
+   "must_not": [
+    "change the rung or minutes",
+    "give a pace",
+    "name a day for the run"
+   ]
+  },
+  {
+   "id": "TC-012",
+   "user": "Can you make my threshold runs faster? I want 5:00 race legs.",
+   "expected_intent": "ask_progress",
+   "must": [
+    "say a goal never moves a pace target",
+    "put the goal beside current fitness from the goal check"
+   ],
+   "must_not": [
+    "change a pace target",
+    "propose a plan change",
+    "invent a pace"
+   ]
+  }
+ ]
 }

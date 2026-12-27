@@ -54,7 +54,7 @@ export interface RunDose {
    * Where on its track this rung sits, for the progression rules when the
    * session is completed. Not part of the prescription; `applyDose` ignores it.
    */
-  rung?: { phase: string; position: number; lighter: boolean; kind?: string };
+  rung?: { phase: string; position: number; lighter: boolean; kind?: string; reason?: string };
 }
 
 /** An unknown pace is planned at 5:00 per km, for estimates only. */

@@ -38,6 +38,7 @@ import { progressionFor, type ProgressionRuleRow } from '../_shared/progression.
 import { personalRecordsIn } from '../_shared/prs.ts';
 import { loadProgressSnapshot } from '../_shared/progress.ts';
 import { weekLibrary, type QueueItem } from '../_shared/queue.ts';
+import { coachRunningView, runTracksEnabled } from '../_shared/running-week.ts';
 
 /** Per-athlete monthly ceiling. Beyond it the app falls back to local Coach. */
 const MONTHLY_MESSAGE_LIMIT = Number(Deno.env.get('COACH_MONTHLY_MESSAGE_LIMIT') ?? '200');
@@ -198,8 +199,18 @@ Deno.serve(async (req) => {
       db, userId: user.id, today, content, state,
     });
 
+    // The running coach's decisions, loaded once: Coach's services answer
+    // synchronously, and these are read, never recomputed, by the model.
+    const running = runTracksEnabled()
+      ? await coachRunningView({
+          db, userId: user.id, today, state,
+          templateId: decision.kind === 'session' ? decision.template.id : null,
+        }).catch(() => null)
+      : null;
+
     const services: CoachServices = {
       today: decision,
+      running: () => running,
       input,
       evaluate: overrides => recommend({ ...input, ...overrides }, content.exercises),
       search: (terms, minutes) => {

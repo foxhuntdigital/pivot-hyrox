@@ -21,7 +21,8 @@ import { addDays, type PhaseType } from './periodization.ts';
 import { type PlannedQueueItem, planTrackWeek, type QueueItem } from './queue.ts';
 import {
   advanceTrack, AEROBIC_WEAKNESS, baseStateForFinish, isLighterWeek, layoffStepBack,
-  measuredHardRunning, newTrackState, RUNNING_RULES_VERSION, sessionTypeOf, type PaceSession,
+  goalCheck, measuredHardRunning, newTrackState, paceTargetFor, RUN_REASON_TEXT, RUNNING_RULES_VERSION,
+  sessionTypeOf, type PaceSession,
   type ProgressionReason, type RunPain, planRunningWeek, RUNNING_WEAKNESS,
   rungTemplates,
   type CanUse, type RunningProfile, type RunningWeekPlan, type RunWeek, type Track, type TrackHistory,
@@ -509,4 +510,49 @@ export async function loadPaceInputs(db: any, userId: string, today: string): Pr
     });
   }
   return { sessions: out, benchmark, goalPace: (goal as any)?.run_pace_seconds_per_km ?? null };
+}
+
+/* -------------------------------------------------------------- coach --- */
+
+/**
+ * What Coach is given about running: today's rung and why, each track's last
+ * move, the pace status and the goal check, with the plain meaning of every
+ * code it contains. Read-only: Coach explains these and changes none of them.
+ */
+export async function coachRunningView(args: {
+  db: any; userId: string; today: string;
+  state: { programId: string | null; currentCycle: any; profile: any };
+  templateId: string | null;
+}) {
+  const { db, state } = args;
+  const items = (state.currentCycle?.session_queue_items ?? []) as QueueItem[];
+  const item = args.templateId
+    ? items.filter(q => q.workout_template_id === args.templateId && q.track && q.dose_json
+      && ['queued', 'recommended', 'in_progress'].includes(q.state)).sort((a, b) => a.rank - b.rank)[0]
+    : undefined;
+  const rows = state.programId ? await loadTrackRows(db, state.programId) : {};
+  const tracks = Object.values(rows).map(r => ({
+    track: r.track, status: r.status, last_reason_code: r.last_reason_code ?? null,
+  }));
+  if (!item && !tracks.length) return null;
+
+  const pace = await loadPaceInputs(db, args.userId, args.today);
+  const target = item?.dose_json
+    ? paceTargetFor({ kind: item.dose_json.rung?.kind, dose: item.dose_json }, pace.sessions, pace.benchmark,
+      { today: args.today, surface: state.profile?.run_surface ?? null, speedUnit: state.profile?.speed_unit ?? 'mph' })
+    : null;
+  const reason = item?.dose_json?.rung?.reason ?? null;
+  const codes = [reason, ...tracks.map(t => t.last_reason_code)].filter((c): c is string => !!c);
+  return {
+    session: item ? {
+      track: item.track!, role: item.label ?? null, label: item.dose_json?.label ?? '',
+      rung_id: item.rung_id ?? null, reason_code: reason, advice: item.advice ?? null,
+    } : null,
+    tracks,
+    target,
+    goal_check: goalCheck(pace.goalPace, pace.sessions, args.today),
+    reasons: Object.fromEntries(codes
+      .filter(c => c in RUN_REASON_TEXT)
+      .map(c => [c, RUN_REASON_TEXT[c as keyof typeof RUN_REASON_TEXT]])),
+  };
 }
