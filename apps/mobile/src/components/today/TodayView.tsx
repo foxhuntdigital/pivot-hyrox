@@ -40,6 +40,7 @@ import { track } from '@/lib/analytics';
 import { needsRunningConfirm } from '@/data/runningInputs';
 import { RunningConfirmCard } from './RunningConfirmCard';
 import { RunPausedCard } from './RunPausedCard';
+import { effortLine, paceLine } from '@/data/runTarget';
 
 const MOVEMENT_WORD = { run: 'Run', erg: 'Erg', station: 'Stations' } as const;
 
@@ -534,9 +535,10 @@ function SessionCard({ onStart, onAdapt, onLength, picked }: {
   /** The length being previewed, when it is not the decided one. */
   picked: VariantCode | null;
 }) {
-  const { session, state, previewVariant } = useApp();
+  const { session, state, previewVariant, today } = useApp();
   if (session.kind !== 'session') return null;
   const tpl = session.template;
+  const runTarget = today?.run_target ?? null;
   const decided = session.variant.variant_code;
   const current = picked ?? decided;
   // The decided session, or what the engine would build for the previewed
@@ -581,6 +583,16 @@ function SessionCard({ onStart, onAdapt, onLength, picked }: {
             {[look ? feelOf(kind, look.effort, look.circuit) : null, tpl.intensity_target]
               .filter(Boolean).join(' · ')}
           </Text>
+          {/* A running rung's target: effort first, a pace only once earned. */}
+          {runTarget ? (
+            <View style={{ gap: 2 }}>
+              <Text style={[t.bodySm, { fontSize: 13, color: color.ink }]}>{effortLine(runTarget)}</Text>
+              {paceLine(runTarget) ? (
+                <Text style={[t.bodySm, { fontSize: 13, color: color.ink }]}>{paceLine(runTarget)}</Text>
+              ) : null}
+              {runTarget.note ? <Text style={[t.meta, { color: color.muted2 }]}>{runTarget.note}</Text> : null}
+            </View>
+          ) : null}
         </View>
 
         {/* Every adaptation explains itself (PRD §2). */}

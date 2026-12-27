@@ -51,6 +51,11 @@ export const LOW_IMPACT_AEROBIC = 'low_impact_aerobic';
  */
 export const EASY_AEROBIC = 'easy_aerobic';
 
+export {
+  paceTargetFor, comparablePaceSeries, goalCheck, raceLegEstimate, sessionTypeOf,
+  type PaceTarget, type PaceSession, type PaceSeries,
+} from './running-pace.ts';
+
 /** Whether a requirement is one only the running coach writes. */
 export function isRunningStimulus(stimulus: string): boolean {
   return stimulus.startsWith('track_') || stimulus === LOW_IMPACT_AEROBIC
@@ -619,7 +624,7 @@ export function rungForWeek(
       rung_id: rung.id, template_id,
       dose: {
         ...dose, label: labelFor(rung.kind, dose),
-        rung: { phase: week.phase, position, lighter: week.lighter },
+        rung: { phase: week.phase, position, lighter: week.lighter, kind: rung.kind },
       },
       reason_code: reason,
       advice: adviceFor(slot.track, rung.kind, week.profile),

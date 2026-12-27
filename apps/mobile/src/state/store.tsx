@@ -22,6 +22,7 @@ import {
 } from '@pivot/engine';
 import { EXERCISES, TEMPLATES, SUBSTITUTIONS, exerciseById } from '../data/content';
 import type { RunPain } from '../data/sessionRepo';
+import { targetPace } from '../data/runTarget';
 import { metricDetail, type MetricDetail } from '../data/metrics';
 import { EMPTY_PROFILE, type AthleteProfile } from '../data/profile';
 import { fetchProfile, saveProfile } from '../data/profileRepo';
@@ -1903,11 +1904,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [engineInput, openSession]);
 
   const steps = useMemo(
-    () => (session.kind === 'session' ? buildSteps(
-      session,
-      id => exerciseById.get(id)?.name,
-      id => exerciseById.get(id)?.modality === 'running',
-    ) : []), [session]);
+    () => {
+      if (session.kind !== 'session') return [];
+      const built = buildSteps(
+        session,
+        id => exerciseById.get(id)?.name,
+        id => exerciseById.get(id)?.modality === 'running',
+      );
+      /**
+       * A running rung's earned pace, on its work reps only: the warm-up,
+       * cool-down and strides are run by feel. Absent until results support a
+       * range (`run_target`), so the player shows effort alone until then.
+       */
+      const pace = session.template.dose ? targetPace(today?.run_target) : null;
+      return pace
+        ? built.map(st => (st.runs && !/warm|cool/i.test(st.kind) && !/^\d+s$|sec/i.test(st.qty)
+          ? { ...st, target_pace_seconds_per_km: pace } : st))
+        : built;
+    }, [session, today?.run_target]);
   stepsRef.current = steps;
 
   const readiness = useMemo(() => {

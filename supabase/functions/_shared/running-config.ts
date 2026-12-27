@@ -163,3 +163,45 @@ export const SPACING_ADVICE = {
   easy: 'Fits anywhere, including after strength.',
   doubles: 'Pairs well with upper body or an easy erg. Aim for 6 hours apart.',
 } as const;
+
+/* -------------------------------------------------------------- paces --- */
+
+/** Comparable sessions are looked for this far back, and this many unlock a range. */
+export const PACE_WINDOW_DAYS = 28;
+export const PACE_MIN_SESSIONS = 3;
+/** The range is the median, plus or minus this, rounded to `PACE_ROUND_SECONDS`. */
+export const PACE_BAND_SECONDS = 5;
+export const PACE_ROUND_SECONDS = 5;
+/** A range moves when the latest median changes this much, at most once a week. */
+export const PACE_EARNED_CHANGE = 0.01;
+export const PACE_MIN_DAYS_BETWEEN_CHANGES = 7;
+/** Sessions in a comparison set have an RPE within this of the set's median. */
+export const PACE_RPE_TOLERANCE = 1;
+/** A session counts only with at least this many full reps. */
+export const PACE_MIN_FULL_REPS = 2;
+/** A rep is "full" when its length is within this of the prescription. */
+export const PACE_REP_TOLERANCE = 0.15;
+
+/**
+ * Provisional ranges from a 5K benchmark, in seconds per km slower than its
+ * pace. Replaced by three comparable sessions.
+ */
+export const BENCHMARK_OFFSETS = {
+  one_k: { min: 5, max: 15 },
+  threshold: { min: 15, max: 25 },
+} as const;
+
+/**
+ * Seconds per km between fresh 1K repeats and race-leg pace, when race legs
+ * are estimated from repeats. The app's copy (apps/mobile/src/data/goals.ts,
+ * TIRED_LEGS_ALLOWANCE) is tested equal to this.
+ */
+export const RACE_LEG_ALLOWANCE_SECONDS = 15;
+
+/** The one-line effort cues shown before (and alongside) any pace. */
+export const EFFORT_CUES = {
+  easy: 'You can hold a conversation.',
+  threshold: 'You could speak in short sentences.',
+  one_k: 'Hard but repeatable. The last rep matches the first.',
+  compromised: 'Settle into race effort within the first 200 m. Do not sprint out of the station.',
+} as const;

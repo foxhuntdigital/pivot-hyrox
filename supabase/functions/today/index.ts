@@ -24,8 +24,9 @@ import {
   type QueueItem,
 } from '../_shared/queue.ts';
 import {
-  eligibilityFor, loadTrackRows, planTracksWeek, runTracksEnabled, swapTrackItemWith,
+  eligibilityFor, loadPaceInputs, loadTrackRows, planTracksWeek, runTracksEnabled, swapTrackItemWith,
 } from '../_shared/running-week.ts';
+import { goalCheck, paceTargetFor } from '../_shared/running.ts';
 import { pickOpportunities } from '../_shared/opportunities.ts';
 import { todayCandidateTiers } from '../_shared/today-candidates.ts';
 import { checkEligibility } from '../../../packages/engine/src/guardrails.ts';
@@ -404,6 +405,29 @@ Deno.serve(async (req) => {
         }
       : null;
 
+    /**
+     * Today's run target, when today's session is a running rung: effort, a
+     * pace range once results support one, or a recent pace for an easy run
+     * (docs/running-coach.md, "Pace targets"). And the goal beside current
+     * fitness, which never moves a target.
+     */
+    let run_target = null;
+    let run_goal_check = null;
+    const todayItem = decision.kind === 'session'
+      ? (queueItems as QueueItem[])
+        .filter(q => q.workout_template_id === decision.template.id && q.track && q.dose_json
+          && CLAIMABLE_STATES.concat('in_progress').includes(q.state))
+        .sort((a, b) => a.rank - b.rank)[0]
+      : undefined;
+    if (tracks && todayItem?.dose_json) {
+      const pace = await loadPaceInputs(db, user.id, today);
+      run_target = paceTargetFor(
+        { kind: todayItem.dose_json.rung?.kind, dose: todayItem.dose_json },
+        pace.sessions, pace.benchmark,
+        { today, surface: state.profile?.run_surface ?? null, speedUnit: state.profile?.speed_unit ?? 'mph' });
+      run_goal_check = goalCheck(pace.goalPace, pace.sessions, today);
+    }
+
     // Audit row. Written on every decision, not only on adaptations.
     await db.from('adaptation_events').insert({
       user_id: user.id,
@@ -457,6 +481,8 @@ Deno.serve(async (req) => {
       /** Seven-day volume. See the note where it is computed. */
       training_7d,
       run_tracks,
+      run_target,
+      run_goal_check,
       /**
        * The comparable running sessions behind a pace claim, or null when the
        * window holds nothing that qualifies. Coach says so rather than

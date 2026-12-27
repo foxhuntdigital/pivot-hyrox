@@ -21,7 +21,7 @@ import { addDays, type PhaseType } from './periodization.ts';
 import { type PlannedQueueItem, planTrackWeek, type QueueItem } from './queue.ts';
 import {
   advanceTrack, AEROBIC_WEAKNESS, baseStateForFinish, isLighterWeek, layoffStepBack,
-  measuredHardRunning, newTrackState, RUNNING_RULES_VERSION,
+  measuredHardRunning, newTrackState, RUNNING_RULES_VERSION, sessionTypeOf, type PaceSession,
   type ProgressionReason, type RunPain, planRunningWeek, RUNNING_WEAKNESS,
   rungTemplates,
   type CanUse, type RunningProfile, type RunningWeekPlan, type RunWeek, type Track, type TrackHistory,
@@ -443,4 +443,70 @@ export function swapTrackItemWith(canUse: CanUse, week: QueueItem[]) {
       label: item.label ?? null, advice: item.advice ?? null,
     };
   };
+}
+
+/* -------------------------------------------------------------- paces --- */
+
+/**
+ * The athlete's completed running for the pace rules: each session as its
+ * type (from the rung it was), fresh or compromised, the surface it was run
+ * on, its RPE and its logged reps. Sessions from before the tracks have no
+ * rung and are left out; a 5K benchmark is returned on its own.
+ */
+export async function loadPaceInputs(db: any, userId: string, today: string): Promise<{
+  sessions: PaceSession[];
+  benchmark: { pace_seconds_per_km: number; date: string } | null;
+  goalPace: number | null;
+}> {
+  const since = addDays(today, -120);
+  const [{ data: rows }, { data: goal }] = await Promise.all([
+    db.from('workout_sessions')
+      .select('id, template_id, ended_at, session_rpe, snapshot_json')
+      .eq('user_id', userId).eq('status', 'completed')
+      .gte('ended_at', `${since}T00:00:00Z`),
+    db.from('athlete_goals').select('run_pace_seconds_per_km').eq('user_id', userId).maybeSingle(),
+  ]);
+  const sessions = (rows ?? []) as any[];
+  const ids = sessions.map(s => s.id);
+  const logs: any[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ids.slice(i, i + 100);
+    const { data: blocks } = await db.from('session_blocks').select('id, session_id').in('session_id', batch);
+    const bySession = new Map(((blocks ?? []) as any[]).map(b => [b.id, b.session_id]));
+    if (!bySession.size) continue;
+    const { data } = await db.from('cardio_logs')
+      .select('session_block_id, exercise_id, distance_meters, duration_seconds, surface, run_context')
+      .in('session_block_id', [...bySession.keys()]).eq('exercise_id', 'ex_run');
+    for (const l of (data ?? []) as any[]) logs.push({ ...l, session_id: bySession.get(l.session_block_id) });
+  }
+
+  const out: PaceSession[] = [];
+  let benchmark: { pace_seconds_per_km: number; date: string } | null = null;
+  for (const s of sessions) {
+    const runs = logs.filter(l => l.session_id === s.id && l.distance_meters > 0 && l.duration_seconds > 0);
+    const date = (s.ended_at ?? '').slice(0, 10);
+    // The 5K benchmark: its one 5,000 m effort.
+    if (s.template_id === 'run_benchmark_02') {
+      const five = runs.find(l => Math.abs(l.distance_meters - 5000) <= 500);
+      if (five && (!benchmark || date > benchmark.date)) {
+        benchmark = { pace_seconds_per_km: Math.round(five.duration_seconds / (five.distance_meters / 1000)), date };
+      }
+      continue;
+    }
+    const dose = s.snapshot_json?.dose;
+    const type = dose ? sessionTypeOf(dose.rung?.kind, dose) : null;
+    if (!type || dose.substitute) continue;
+    const surfaces = runs.map(l => l.surface).filter(Boolean);
+    const surface = surfaces.length
+      ? (surfaces.filter(x => x === 'treadmill').length > surfaces.length / 2 ? 'treadmill' : 'outdoor')
+      : null;
+    out.push({
+      session_id: s.id, date, type,
+      context: s.snapshot_json?.track === 'compromised' ? 'compromised' : 'fresh',
+      surface, rpe: s.session_rpe ?? null,
+      rep_meters: dose.rep_meters ?? null, rep_minutes: dose.rep_minutes ?? null,
+      reps: runs.map(l => ({ meters: l.distance_meters, seconds: l.duration_seconds })),
+    });
+  }
+  return { sessions: out, benchmark, goalPace: (goal as any)?.run_pace_seconds_per_km ?? null };
 }

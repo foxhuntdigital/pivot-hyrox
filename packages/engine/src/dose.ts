@@ -54,7 +54,7 @@ export interface RunDose {
    * Where on its track this rung sits, for the progression rules when the
    * session is completed. Not part of the prescription; `applyDose` ignores it.
    */
-  rung?: { phase: string; position: number; lighter: boolean };
+  rung?: { phase: string; position: number; lighter: boolean; kind?: string };
 }
 
 /** An unknown pace is planned at 5:00 per km, for estimates only. */
@@ -188,6 +188,9 @@ export function applyDose(template: WorkoutTemplate, dose: RunDose): WorkoutTemp
 
   return {
     ...template,
+    // Listed and recorded as the rung it is ("Long run 58 min"), not as the
+    // template it runs on.
+    name: dose.label || template.name,
     blocks,
     intensity_target: dose.rpe ? `RPE ${dose.rpe}` : template.intensity_target,
     estimated_minutes: Math.max(5, Math.round(template.estimated_minutes + delta)),

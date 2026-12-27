@@ -10,6 +10,7 @@
 import type {
   NoSessionResult, Recommendation, RunDose, StimulusRequirement,
 } from '@pivot/engine';
+import type { RunTarget } from './runTarget';
 
 import { supabase } from '@/lib/supabase';
 
@@ -210,6 +211,10 @@ export interface TodayPayload {
    * The running tracks, where the server plans with them: whether running is
    * paused for pain, and each track's last move. Absent otherwise.
    */
+  /** Today's run target, when today's session is a running rung. */
+  run_target?: RunTarget | null;
+  /** The goal beside current fitness. Information only; it never moves a target. */
+  run_goal_check?: { estimate: number; goal: number; from: 'compromised' | 'repeats'; text: string } | null;
   run_tracks?: {
     paused: boolean;
     tracks: { track: string; status: 'active' | 'paused' | 'resuming'; last_reason_code: string | null }[];
