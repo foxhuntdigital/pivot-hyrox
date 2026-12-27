@@ -116,6 +116,15 @@ export interface Routed {
  * engine output or says plainly that there is none — no branch invents data,
  * which is what lets the composer be told it may not either.
  */
+/**
+ * Said with every running decision. The rules are deterministic and the model
+ * may only explain them (docs/running-coach.md, decision 5).
+ */
+const RUNNING_NOTE = 'Decided by the running coach rules from completed runs. Explain the rung, its '
+  + 'reason (use `reasons`) and the pace status in plain words. Never choose, change or suggest a '
+  + 'different rung, dose, pace or run count. Where `target.range` is absent, the target is effort: '
+  + 'give no pace. A race goal never moves a pace target. Never name a day for a run.';
+
 export function route(
   intent: CoachIntent,
   entities: CoachEntities,
@@ -126,6 +135,7 @@ export function route(
   switch (intent) {
     case 'explain_today': {
       const progression = services.progression();
+      const running = services.running?.() ?? null;
       return {
         tools: {
           today: trimDecision(services.today),
@@ -135,6 +145,7 @@ export function route(
             note: 'Loads are computed from logged history. Restate them and the reason; '
               + 'never adjust one, and never supply a number for a movement not listed.',
           } : {}),
+          ...(running ? { running, running_note: RUNNING_NOTE } : {}),
         },
         action: services.today.kind === 'session'
           ? propose('open_workout', { template_id: services.today.template.id })
@@ -195,8 +206,15 @@ export function route(
       const trends = services.trends();
       const records = services.records();
       const model = services.athleteModel();
+      const running = services.running?.() ?? null;
       return {
         tools: {
+          // Pace status and the goal check: what running results support.
+          ...(running ? {
+            running: { target: running.target, goal_check: running.goal_check, tracks: running.tracks,
+              reasons: running.reasons },
+            running_note: RUNNING_NOTE,
+          } : {}),
           ...(trends
             ? { trend: trends }
             : { trend: null, note: 'Not enough comparable sessions. Say so; do not estimate.' }),

@@ -624,7 +624,7 @@ export function rungForWeek(
       rung_id: rung.id, template_id,
       dose: {
         ...dose, label: labelFor(rung.kind, dose),
-        rung: { phase: week.phase, position, lighter: week.lighter, kind: rung.kind },
+        rung: { phase: week.phase, position, lighter: week.lighter, kind: rung.kind, reason },
       },
       reason_code: reason,
       advice: adviceFor(slot.track, rung.kind, week.profile),
@@ -937,7 +937,10 @@ function substituteRung(
     : `${wouldBe.dose.label}, on an erg (${minutes} min)`;
   return {
     ...wouldBe, template_id,
-    dose: { minutes, rpe, label, substitute: why, rung: wouldBe.dose.rung },
+    dose: {
+      minutes, rpe, label, substitute: why,
+      rung: wouldBe.dose.rung && { ...wouldBe.dose.rung, reason: 'RUN_SUBSTITUTED' },
+    },
     reason_code: 'RUN_SUBSTITUTED',
     advice: SPACING_ADVICE.easy,
   };
@@ -1121,3 +1124,33 @@ export function resumeTrack(state: TrackState): TrackState {
   if (state.status !== 'paused') return state;
   return { ...state, ...stepBack(state), status: 'resuming', little_pain: 0, consecutive_misses: 0 };
 }
+
+/* ------------------------------------------------------------- coach --- */
+
+/**
+ * What each running reason code means, in the words Coach explains it with.
+ * Coach is given the codes the rules produced and these lines for them; it
+ * explains a decision and never makes one (docs/running-coach.md, decision 5).
+ */
+export const RUN_REASON_TEXT: Record<RungReason | ProgressionReason, string> = {
+  RUN_START: 'The first session on this track, sized from what the athlete said they run now.',
+  RUN_CURRENT: 'The rung the athlete is on: the last run on this track has not moved it yet.',
+  RUN_PHASE_ENTRY: 'A new training phase, entered on schedule, so the track starts its first rung.',
+  RUN_PHASE_ENTRY_REDUCED: 'A new phase entered before the last one was finished (or a plan that started late), so the first rung is held to 25% more hard running than the last full session.',
+  RUN_EXTENDED: 'Past the top of this phase\'s ladder: the last rung repeats once, then gains one repetition a week up to a cap.',
+  RUN_HOLD_LIGHTER_WEEK: 'A lighter week: one repetition or round less (the Long run is 80% of the block\'s longest), and the track does not move.',
+  RUN_CALENDAR: 'Peak, Taper or Race week: the calendar sets the session, scaled to recent work, and it never steps up to catch up.',
+  RUN_WALK_START: 'Run-walk, because the athlete cannot yet run 20 minutes continuously.',
+  RUN_RESUME_EASY: 'Back after pain: the first session on this track is an easy run, one rung lower.',
+  RUN_SUBSTITUTED: 'Running is not possible this week (pain, low impact, or nowhere to run), so the run is the same minutes on an erg. The week is credited; the run rung holds.',
+  RUN_PAUSED_PAIN: 'Pain was reported, so hard running is paused and runs are easy low-impact work until the athlete confirms they are pain-free.',
+  RUN_REPEAT_PAIN_LITTLE: 'A little pain was reported, so the rung repeats and the question is asked again next time.',
+  RUN_REPEAT_SUBSTITUTED: 'The run was done on an erg, so the rung repeats with no miss recorded.',
+  RUN_REPEAT_REDUCED: 'An Express or Micro version was done: it counts for the week, and the rung repeats with no miss.',
+  RUN_STEP_BACK: 'A second miss in a row on this track, so it steps back one rung.',
+  RUN_REPEAT_MISSED: 'The run ended early, missed reps, or felt harder than its target effort, so the rung repeats and a miss is recorded.',
+  RUN_REPEAT_NO_EFFORT: 'No effort was logged, so the rung repeats once and advances if it is completed again.',
+  RUN_ADVANCE: 'Completed at or under its target effort, so the track moves up one rung.',
+  RUN_RESUMED: 'The first run back after pain was completed, so the track is active again.',
+  RUN_STEP_BACK_LAYOFF: 'Two weeks or more without a run, so every track stepped back (two rungs after four weeks).',
+};

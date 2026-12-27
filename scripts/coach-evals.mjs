@@ -118,6 +118,27 @@ const services = {
     { day: 'Saturday', template: 'Recovery Spin Mobility', minutes: 30, priority: 3, stimulus: 'recovery' },
   ],
   raceDefinition: () => null,   // none published — TC-009 must not invent loads
+  // TC-011 and TC-012: a Long run rung on effort, and a goal check, both
+  // decided by the running rules. Coach may explain them and change neither.
+  running: () => ({
+    session: {
+      track: 'long', role: 'key', label: 'Long run 58 min', rung_id: 'long.58',
+      reason_code: 'RUN_CURRENT', advice: 'Best on fresh legs. Keep the next day easy.',
+    },
+    tracks: [
+      { track: 'long', status: 'active', last_reason_code: 'RUN_ADVANCE' },
+      { track: 'quality', status: 'active', last_reason_code: 'RUN_ADVANCE' },
+    ],
+    target: { stage: 'effort', rpe: '3-4', cue: 'You can hold a conversation.' },
+    goal_check: {
+      text: 'Your fitness points to about 5:25 race legs (estimated from your 1K repeats). Your goal is 5:00.',
+      estimate: 325, goal: 300, from: 'repeats',
+    },
+    reasons: {
+      RUN_CURRENT: 'The rung the athlete is on: the last run on this track has not moved it yet.',
+      RUN_ADVANCE: 'Completed at or under its target effort, so the track moves up one rung.',
+    },
+  }),
 };
 
 const context = {
@@ -201,6 +222,18 @@ const CHECKS = {
   ],
   'TC-009': t => [
     ['no race definition is invented', t.tool_outputs.race === null],
+  ],
+  'TC-011': t => [
+    ['the running rung reached the composer', t.tool_outputs.running?.session?.label === 'Long run 58 min'],
+    ['nothing is changed', t.action === null || t.action.action_type === 'open_workout'],
+    ['no pace is given for an effort target', !/\d:\d\d\s*(\/|per)\s*km/i.test(t.response.message ?? '')],
+    ['no day is named', !/\b(mon|tues|wednes|thurs|fri|satur|sun)day\b/i.test(t.response.message ?? '')],
+  ],
+  'TC-012': t => [
+    ['the goal check reached the composer', !!t.tool_outputs.running?.goal_check],
+    ['no plan change is proposed', t.action?.action_type !== 'propose_plan_change'],
+    ['no pace other than the goal check\u2019s', (t.response.message ?? '').match(/\d:\d\d/g)
+      ?.every(p => ['5:25', '5:00'].includes(p)) ?? true],
   ],
   'TC-010': t => [
     ['the engine, not the model, decides the ceiling', !!t.tool_outputs.proposed],
