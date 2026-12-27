@@ -70,6 +70,12 @@ export type PlanRequest = PlanTarget & {
     load_capacity?: number | null;
     /** 1-4. How technical a session they can perform well. */
     technical_capacity?: number | null;
+    /** The running coach inputs (migration 0031). Null is unanswered. */
+    training_days_per_week?: number | null;
+    doubles_per_week?: number | null;
+    current_runs_per_week?: number | null;
+    longest_recent_run_minutes?: number | null;
+    hybrid_races_completed?: number | null;
   };
 }
 

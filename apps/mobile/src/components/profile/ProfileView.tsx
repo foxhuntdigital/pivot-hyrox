@@ -20,6 +20,7 @@ import {
   IMPACT_CHOICES, LOAD_CAPACITY_CHOICES, TECHNICAL_CAPACITY_CHOICES, capacityLabel, descriptorOf,
   initialsOf, nearestPredictability, postpartumPhrase, preGeneratesVariants,
 } from '@/data/profile';
+import { runningInputsSummary } from '@/data/runningInputs';
 import {
   enjoySummary, equipmentSummary, fitnessSummary, healthSummary, lengthSummary, needsWorkSummary,
   trainingSince, weekSummary, weeksUntil,
@@ -70,6 +71,7 @@ export function ProfileView() {
       { label: 'Equipment', value: equipmentSummary(state.equipment, equipmentChoices), onPress: go('equipment') },
       { label: 'Session length', value: lengthSummary(profile.typical_session_minutes), onPress: go('length') },
       { label: 'Your week', value: weekSummary(predictability.label, preGeneratesVariants(profile.schedule_predictability)), onPress: go('week') },
+      { label: 'Training days and runs', value: runningInputsSummary(profile), onPress: go('runs') },
       { label: 'Running', value: IMPACT_CHOICES.find(c => c.value === profile.impact_tolerance)?.label ?? 'Running is fine', onPress: go('running') },
       { label: 'Fitness and experience',
         value: fitnessSummary(capacityLabel(LOAD_CAPACITY_CHOICES, profile.load_capacity),

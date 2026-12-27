@@ -19,6 +19,7 @@ import { useOnboarding } from '@/state/onboarding';
 // screen that says what Foundation is for.
 import { PHASE_LABEL, PHASE_MEANING } from '@/data/plan';
 import type { PlanSummary } from '@/data/planRepo';
+import { runningInputsSummary, runningInputsToSave } from '@/data/runningInputs';
 
 /** `aerobic_durability` reads as a column heading, not as something to do. */
 function stimulusLabel(key: string): string {
@@ -55,7 +56,7 @@ export default function ReadyScreen() {
   if (!plan) {
     return (
       <OnboardingStep
-        step={7}
+        step={8}
         title="Ready to build your plan"
         description="Everything below can be changed later on Profile. Changing the race date, or adding one, rebuilds the weeks ahead and leaves completed training untouched."
         onBack={() => router.back()}
@@ -83,6 +84,7 @@ export default function ReadyScreen() {
             ['Fitness', CAPACITY_LABEL[draft.load_capacity ?? 0] ?? 'Not set'],
             ['Training experience', TECHNICAL_LABEL[draft.technical_capacity ?? 0] ?? 'Not set'],
             ['Session length', `${draft.typical_session_minutes} min`],
+            ['Your week', runningInputsSummary(runningInputsToSave(draft.running, draft.load_capacity))],
             ['Equipment', `${draft.equipment.length} selected`],
             ['Training around', draft.considerations.length
               ? draft.considerations.join(', ') : 'Nothing noted'],
@@ -94,7 +96,7 @@ export default function ReadyScreen() {
 
   return (
     <OnboardingStep
-      step={7}
+      step={8}
       title="Your plan is ready"
       analyticsStep="plan_ready"
       description={plan.race

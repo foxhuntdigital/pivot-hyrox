@@ -15,7 +15,7 @@ import { readSpeedUnit, readSurface } from '@/lib/speed';
 // One string literal, not a concatenation: supabase-js infers the row type from
 // the literal, and a computed string degrades it to an error type.
 // eslint-disable-next-line max-len
-const COLUMNS = 'user_id, display_name, postpartum_birth_date, schedule_predictability, considerations, typical_session_minutes, load_capacity, technical_capacity, impact_tolerance, speed_unit, run_surface';
+const COLUMNS = 'user_id, display_name, postpartum_birth_date, schedule_predictability, considerations, typical_session_minutes, load_capacity, technical_capacity, impact_tolerance, speed_unit, run_surface, training_days_per_week, doubles_per_week, current_runs_per_week, longest_recent_run_minutes, hybrid_races_completed, running_inputs_confirmed_at';
 
 interface Row {
   user_id: string;
@@ -29,6 +29,12 @@ interface Row {
   impact_tolerance: string | null;
   speed_unit: string | null;
   run_surface: string | null;
+  training_days_per_week: number | null;
+  doubles_per_week: number | null;
+  current_runs_per_week: number | null;
+  longest_recent_run_minutes: number | null;
+  hybrid_races_completed: number | null;
+  running_inputs_confirmed_at: string | null;
 }
 
 function toProfile(row: Row, fallbackName: string): AthleteProfile {
@@ -44,6 +50,12 @@ function toProfile(row: Row, fallbackName: string): AthleteProfile {
       ? row.impact_tolerance : 'normal',
     speed_unit: readSpeedUnit(row.speed_unit),
     run_surface: readSurface(row.run_surface),
+    training_days_per_week: row.training_days_per_week ?? null,
+    doubles_per_week: row.doubles_per_week ?? null,
+    current_runs_per_week: row.current_runs_per_week ?? null,
+    longest_recent_run_minutes: row.longest_recent_run_minutes ?? null,
+    hybrid_races_completed: row.hybrid_races_completed ?? null,
+    running_inputs_confirmed_at: row.running_inputs_confirmed_at ?? null,
   };
 }
 

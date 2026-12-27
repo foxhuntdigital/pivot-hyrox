@@ -48,7 +48,7 @@ export default function HealthScreen() {
 
   return (
     <OnboardingStep
-      step={6}
+      step={7}
       title="Health data, when you want it"
       description="Nothing is connected now. This is what it would read and write when it is, so the ask is not a surprise later."
       onBack={() => router.back()}

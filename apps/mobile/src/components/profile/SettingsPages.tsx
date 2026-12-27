@@ -49,8 +49,10 @@ import {
 } from '@/components/GoalTargets';
 import { NO_GOALS, sameGoals, type Goals } from '@/data/goals';
 import { fetchGoals, saveGoals } from '@/data/goalsRepo';
+import { RunningInputsForm } from '@/components/RunningInputsForm';
+import { pickRunningInputs, runningInputsToSave, type RunningInputs } from '@/data/runningInputs';
 
-export const PAGES = ['equipment', 'length', 'week', 'running', 'fitness', 'enjoy', 'needs-work', 'health', 'name', 'account', 'goal', 'subscription'] as const;
+export const PAGES = ['equipment', 'length', 'week', 'running', 'runs', 'fitness', 'enjoy', 'needs-work', 'health', 'name', 'account', 'goal', 'subscription'] as const;
 export type Page = (typeof PAGES)[number];
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -245,6 +247,58 @@ function RunningPage() {
         busy={busy}
         onConfirm={() => run(() => saveProfile({ impact_tolerance: draft }),
           () => dispatch({ type: 'hydrate_profile', profile: { ...state.profile, impact_tolerance: draft } }))}
+        onDiscard={() => setDraft(saved)}
+      />
+    </>
+  );
+}
+
+/* ── training days and runs (draft) ─────────────────────────────────────── */
+
+/**
+ * The running coach inputs (migration 0031). A draft, saved with the week
+ * rebuilt, because the run count and where each track starts are read from
+ * these. Saving stamps `running_inputs_confirmed_at`, which also retires the
+ * one-time confirm prompt on Today.
+ */
+function RunsPage() {
+  const { state, dispatch } = useApp();
+  const left = useSessionsLeft();
+  const saved = pickRunningInputs(state.profile);
+  const [draft, setDraft] = useState<RunningInputs>(saved);
+  const { busy, error, run } = useApplyAndReplan();
+  const toSave = runningInputsToSave(draft, state.profile.load_capacity);
+  const changes = (Object.keys(saved) as (keyof RunningInputs)[])
+    .filter(k => toSave[k] !== saved[k]).length;
+
+  return (
+    <>
+      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+        <Title
+          title="Training days and runs"
+          intro="How many runs your week holds, and where each one starts. Pivot lists the week's sessions; you choose the days."
+        />
+        <View style={{ marginTop: 12 }}>
+          <RunningInputsForm
+            value={draft}
+            onChange={patch => setDraft(d => ({ ...d, ...patch }))}
+            loadCapacity={state.profile.load_capacity}
+          />
+        </View>
+        <Note>Unanswered questions use 5 training days, no doubles and 2 runs a week.</Note>
+        {error ? <Text style={[t.bodySm, { color: color.redDeep, marginHorizontal: space.gutter, marginTop: 14 }]}>{error}</Text> : null}
+      </ScrollView>
+      <DraftSaveBar
+        changes={changes}
+        consequence={rebuildConsequence(left, 'for your new week')}
+        idleNote="Nothing is saved until you confirm."
+        confirmLabel="Save and update this week"
+        busy={busy}
+        onConfirm={() => {
+          const patch = { ...toSave, running_inputs_confirmed_at: new Date().toISOString() };
+          return run(() => saveProfile(patch),
+            () => dispatch({ type: 'hydrate_profile', profile: { ...state.profile, ...patch } }));
+        }}
         onDiscard={() => setDraft(saved)}
       />
     </>
@@ -872,7 +926,7 @@ function ProfileErrorTop() {
 }
 
 const BODIES: Record<Page, () => React.ReactElement> = {
-  equipment: EquipmentPage, running: RunningPage, fitness: FitnessPage, goal: GoalPage,
+  equipment: EquipmentPage, running: RunningPage, runs: RunsPage, fitness: FitnessPage, goal: GoalPage,
   length: LengthPage, week: WeekPage, enjoy: EnjoyPage, 'needs-work': NeedsWorkPage,
   health: HealthPage, name: NamePage, account: AccountPage, subscription: SubscriptionPage,
 };

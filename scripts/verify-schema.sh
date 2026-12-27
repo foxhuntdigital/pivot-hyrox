@@ -505,3 +505,32 @@ exception when check_violation then
   raise notice 'implausible pace rejected: ok';
 end $$;
 SQL
+
+echo
+echo "=== running inputs (0031) ==="
+# Nullable answers, each bounded to what its question can mean.
+psql -X -A -t -d "$DB" <<'SQL'
+\set QUIET on
+update public.athlete_profiles set training_days_per_week = 5, doubles_per_week = 1,
+  current_runs_per_week = 3, longest_recent_run_minutes = 45, hybrid_races_completed = 2
+  where user_id = (select id from public.users where email = 'finisher@example.com');
+\set QUIET off
+select 'running inputs stored (want 5/1/3/45/2): ' || training_days_per_week || '/' || doubles_per_week
+  || '/' || current_runs_per_week || '/' || longest_recent_run_minutes || '/' || hybrid_races_completed
+  from public.athlete_profiles p join public.users u on u.id = p.user_id
+ where u.email = 'finisher@example.com';
+do $$
+begin
+  update public.athlete_profiles set training_days_per_week = 7;
+  raise notice 'seven training days accepted: FAILED';
+exception when check_violation then
+  raise notice 'seven training days rejected: ok';
+end $$;
+do $$
+begin
+  update public.athlete_profiles set doubles_per_week = 4;
+  raise notice 'four doubles accepted: FAILED';
+exception when check_violation then
+  raise notice 'four doubles rejected: ok';
+end $$;
+SQL
