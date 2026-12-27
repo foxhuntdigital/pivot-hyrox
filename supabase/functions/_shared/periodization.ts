@@ -415,3 +415,44 @@ export function stimuliFor(
     })
     .filter(s => s.target_exposures > 0);
 }
+
+/* ------------------------------------------------------ running tracks --- */
+
+/**
+ * One week's requirements when the running coach plans it
+ * (docs/running-coach.md), in the order the week protects them.
+ *
+ * Replaces `aerobic_durability`, `threshold` and `race_specific` for a hybrid
+ * race plan or block. Runs come from the track slots, one requirement per
+ * track; strength and easy erg work from the session budget. None is named
+ * `run_quality`: `matchesStimulus` also matches workout families, and that is
+ * one.
+ *
+ * Key runs are priority 1, so a compressed week keeps them. Strength is next
+ * and Supporting runs after it — a run never replaces a strength session —
+ * then easy erg work. An Optional run writes no requirement at all: it is
+ * offered, never owed, and skipping it leaves the week complete.
+ */
+export function trackWeekStimuli(args: {
+  slots: { track: string; role: 'key' | 'supporting' | 'optional' }[];
+  /** `TRACK_STIMULUS`, passed in so this file does not depend on running.ts. */
+  stimulusFor: (track: string) => string;
+  strength: number;
+  easyErg: number;
+  /** The first easy erg session is easy aerobic work on a run or an erg. */
+  easyAerobicFirst: boolean;
+}): StimulusTarget[] {
+  const out: StimulusTarget[] = [];
+  const add = (stimulus_type: string, priority: number) => {
+    const row = out.find(s => s.stimulus_type === stimulus_type && s.priority === priority);
+    if (row) row.target_exposures += 1;
+    else out.push({ stimulus_type, target_exposures: 1, priority });
+  };
+  for (const s of args.slots) if (s.role === 'key') add(args.stimulusFor(s.track), 1);
+  for (let i = 0; i < args.strength; i++) add('strength', 2);
+  for (const s of args.slots) if (s.role === 'supporting') add(args.stimulusFor(s.track), 2);
+  for (let i = 0; i < args.easyErg; i++) {
+    add(i === 0 && args.easyAerobicFirst ? 'easy_aerobic' : 'low_impact_aerobic', 3);
+  }
+  return out;
+}

@@ -171,6 +171,9 @@ const GOAL_FROM_TEMPLATE = new Set(['muscular_endurance']);
  * a week asking for a named stimulus or a specific family still finds it.
  */
 export function matchesStimulus(template: WorkoutTemplate, stimulusType: string): boolean {
+  const running = RUNNING_STIMULI[stimulusType];
+  if (running) return running(template);
+
   const domain = template.training_domain ?? null;
   const goal = !domain ? template.primary_goal
     : GOAL_FROM_TEMPLATE.has(domain) ? template.primary_goal
@@ -181,6 +184,70 @@ export function matchesStimulus(template: WorkoutTemplate, stimulusType: string)
     || template.secondary_goal === stimulusType
     || template.workout_family === stimulusType;
 }
+
+/* ------------------------------------------------- running coach stimuli --- */
+
+/** Erg movements an easy low-impact session may be made of. */
+const ERG_EXERCISES = new Set(['ex_skierg', 'ex_rowerg', 'ex_spin_bike']);
+/** Prep a session may carry around its erg work without becoming station work. */
+const PREP_EXERCISES = new Set(['ex_mobility_flow', 'ex_breathing_core_reset']);
+/** Families that are tests or race rehearsals, never an easy session. */
+const MAXIMAL = new Set(['benchmark', 'simulation']);
+/** Families whose work is running straight out of, or into, station work. */
+const COMPROMISED_FAMILIES = new Set([
+  'compromised', 'station_to_run', 'run_to_station', 'hybrid_specific', 'simulation',
+]);
+
+const peakRpe = (t: WorkoutTemplate): number => {
+  const nums = (t.intensity_target ?? '').match(/\d+/g)?.map(Number) ?? [];
+  return nums.length ? Math.max(...nums) : 10;
+};
+const exercisesOf = (t: WorkoutTemplate): string[] =>
+  t.blocks.flatMap(b => b.exercises.map(e => e.exercise_id));
+const runs = (t: WorkoutTemplate) => t.requires_running || exercisesOf(t).includes('ex_run');
+/** Movements a pure running session is made of. */
+const RUN_EXERCISES = new Set(['ex_run', 'ex_incline_walk', 'ex_running_drills']);
+/** A running session with no station work in it: every movement a run, a walk or drills. */
+const runOnly = (t: WorkoutTemplate) => {
+  const work = exercisesOf(t).filter(id => !PREP_EXERCISES.has(id));
+  return work.includes('ex_run') && work.every(id => RUN_EXERCISES.has(id))
+    && !COMPROMISED_FAMILIES.has(t.workout_family);
+};
+const aerobicGoal = (t: WorkoutTemplate) =>
+  (t.training_domain ?? null) === 'aerobic' || t.primary_goal === 'aerobic_durability';
+
+/**
+ * Easy ski, row or bike work, and nothing else: every movement an erg (or
+ * mobility prep), peak effort RPE 5 or below. Station technique sessions are
+ * excluded even when they are an erg, because a SkiErg technique drill is
+ * practice for the station, not the aerobic minutes a run slot was owed.
+ */
+export function isLowImpactAerobic(t: WorkoutTemplate): boolean {
+  if (runs(t) || MAXIMAL.has(t.workout_family) || t.workout_family.startsWith('station_')) return false;
+  const work = exercisesOf(t).filter(id => !PREP_EXERCISES.has(id));
+  return work.length > 0 && work.every(id => ERG_EXERCISES.has(id)) && peakRpe(t) <= 5;
+}
+
+/**
+ * The running coach's stimuli (docs/running-coach.md). The week's run slots are
+ * filled from the athlete's rung on each track, not from a pool, so these
+ * answer a narrower question: which sessions count as that track's work when
+ * the day's decision scores the week, and which may stand in for it.
+ *
+ * A run slot is only ever filled by a run. Ergs, sleds and stations do not
+ * match a track stimulus, so they can reach a run slot only through an
+ * explicit, logged substitution.
+ */
+const RUNNING_STIMULI: Record<string, (t: WorkoutTemplate) => boolean> = {
+  track_long: t => runOnly(t) && aerobicGoal(t) && peakRpe(t) <= 5,
+  track_easy: t => runOnly(t) && aerobicGoal(t) && peakRpe(t) <= 6,
+  track_quality: t => runOnly(t) && !aerobicGoal(t) && peakRpe(t) >= 6
+    && !MAXIMAL.has(t.workout_family) && t.training_domain !== 'recovery',
+  track_compromised: t => runs(t) && (COMPROMISED_FAMILIES.has(t.workout_family)
+    || t.stimulus === 'compromised_running' || t.stimulus === 'transition_running'),
+  low_impact_aerobic: isLowImpactAerobic,
+  easy_aerobic: t => isLowImpactAerobic(t) || (runOnly(t) && aerobicGoal(t) && peakRpe(t) <= 5),
+};
 
 /**
  * Compatibility between the session's intensity and the athlete's state.

@@ -17,6 +17,12 @@ import { score } from './rank.ts';
 import { transformBlocks, preservesPrimaryStimulus } from './transform.ts';
 
 /**
+ * 2.4.0: the running coach's stimuli (`track_long`, `track_quality`,
+ * `track_compromised`, `track_easy`, `low_impact_aerobic`, `easy_aerobic`) are
+ * matched by what a session is: a run on the right track, or easy erg work
+ * with no running or station work in it. A week asking for one could not be
+ * served by any template under 2.3.0.
+ *
  * 2.3.0: phase family rules (`phaseAllowsFamily`). Taper admits the `taper`
  * family it had been missing, race week admits it and refuses simulations and
  * benchmarks, and every other phase refuses it. A taper or race-week decision
@@ -38,7 +44,7 @@ import { transformBlocks, preservesPrimaryStimulus } from './transform.ts';
  * 2.0.0: `capability_need` joined the scoring dimensions and `matchesStimulus`
  * moved onto `training_domain`.
  */
-export const ENGINE_VERSION = '2.3.0';
+export const ENGINE_VERSION = '2.4.0';
 
 export * from './types.ts';
 export * from './guardrails.ts';
