@@ -12,12 +12,18 @@
  *
  * The week is a list, never a schedule: nothing here names a day.
  */
-import type { PhaseType } from './periodization.ts';
+import type { RunDose } from '../../../packages/engine/src/dose.ts';
+import { trackWeekStimuli, type PhaseType, type StimulusTarget } from './periodization.ts';
 import {
-  ERG_ADDON_AT, LIGHTER_EVERY_WEEKS, MAX_SESSIONS_PER_WEEK, OPTIONAL_RUN_AT,
-  OPTIONAL_RUN_CLEAN_WEEKS, RAMP_CLEAN_WEEKS, RAMP_MIN_WEEKS_BETWEEN, RUNNING_INPUT_DEFAULTS,
-  SESSION_TABLE, STRENGTH_CAP_BY_PHASE, TAPER_MAX_RUNS,
+  EASY_START_POSITION, ERG_ADDON_AT, EXTENSION_CAPS, LIGHTER_EVERY_WEEKS, LIGHTER_LONG_FRACTION,
+  LONG_BUILD_BELOW_CEILING, LONG_CEILING_MINUTES, LONG_MIN_MINUTES, LONG_PEAK_FRACTION,
+  LONG_TAPER_FRACTION, MAX_SESSIONS_PER_WEEK, MINUTES_PER_KM_ESTIMATE, NO_EQUIPMENT_STATION,
+  NO_HISTORY_FRACTION, OPTIONAL_RUN_AT, OPTIONAL_RUN_CLEAN_WEEKS, PHASE_CHANGE_LIMIT,
+  RAMP_CLEAN_WEEKS, RAMP_MIN_WEEKS_BETWEEN, RUNNER_LEVEL_AT, RUNNING_INPUT_DEFAULTS,
+  SESSION_TABLE, SPACING_ADVICE, STATIONS, STRENGTH_CAP_BY_PHASE, TAPER_MAX_RUNS,
+  ERG_ADDON_MINUTES, RACE_WEEK_EASY_MINUTES, type StationOption,
 } from './running-config.ts';
+import LADDERS from '../../../data/running-ladders.json' with { type: 'json' };
 
 /**
  * Bumped whenever a rule here changes what a week or a rung would be, and
@@ -43,6 +49,12 @@ export const LOW_IMPACT_AEROBIC = 'low_impact_aerobic';
  * optional session becomes for an athlete who marked Aerobic endurance.
  */
 export const EASY_AEROBIC = 'easy_aerobic';
+
+/** Whether a requirement is one only the running coach writes. */
+export function isRunningStimulus(stimulus: string): boolean {
+  return stimulus.startsWith('track_') || stimulus === LOW_IMPACT_AEROBIC
+    || stimulus === EASY_AEROBIC || stimulus === 'optional_run';
+}
 
 /** Capability keys from `athlete_perceived_weaknesses`. */
 export const RUNNING_WEAKNESS = 'running_threshold';
@@ -353,4 +365,498 @@ export function tracksForWeek(
     slots.push({ track: 'easy', role: 'optional', rank: slots.length });
   }
   return slots;
+}
+
+/* ------------------------------------------------------------- rungs --- */
+
+/** Where a track stands between sessions (`run_track_state`, one row per track). */
+export interface TrackState {
+  track: Track;
+  /** The phase `position` is a position in. Null before the first session. */
+  phase: PhaseType | null;
+  /**
+   * Index into that phase's ladder. -1 is the reduced entry rung of a phase
+   * entered behind schedule; past the last index is the longer-plan extension.
+   * Unused by Long, which moves in minutes.
+   */
+  position: number;
+  /** Long only: the next Long run in minutes, before the phase caps it. */
+  long_minutes: number | null;
+  consecutive_misses: number;
+  status: 'active' | 'paused';
+}
+
+/** What the athlete has actually run, for the caps that read it. */
+export interface TrackHistory {
+  /** The longest completed run in the last 30 days, in minutes. */
+  longest_30d_minutes: number | null;
+  /** The longest completed run in this program, in minutes. */
+  longest_block_minutes: number | null;
+  /**
+   * The last full (not lighter, not reduced) completed session on each hard
+   * track: its hard running in minutes, and in metres where it was measured
+   * in distance.
+   */
+  last_full: Partial<Record<Track, { hard_minutes: number; meters: number }>>;
+}
+
+export interface WeekContext {
+  phase: PhaseType;
+  /** This week's position in its phase, 1-based. */
+  phaseWeek: number;
+  /** This week's position in the program, 1-based. Rotates stations. */
+  programWeek: number;
+  lighter: boolean;
+  /** The program's first phase. A plan that starts later is a shorter plan. */
+  firstPhase: PhaseType;
+  profile: RunningProfile;
+  /** The athlete's equipment, for the compromised station. */
+  equipment: string[];
+  /**
+   * The program was planned before the running tracks and no track has a
+   * state yet: its tracks start from the last 30 days of completed runs.
+   */
+  cutover: boolean;
+}
+
+/**
+ * The engine's eligibility for this athlete, for a template at a dose: the
+ * dose is part of the question, because it sets the session's intensity and
+ * marks it as a running coach rung.
+ */
+export type CanUse = (templateId: string, dose?: Omit<RunDose, 'label'>) => boolean;
+
+/** Why the week's rung is the one it is. */
+export type RungReason =
+  | 'RUN_START'
+  | 'RUN_CURRENT'
+  | 'RUN_PHASE_ENTRY'
+  | 'RUN_PHASE_ENTRY_REDUCED'
+  | 'RUN_EXTENDED'
+  | 'RUN_HOLD_LIGHTER_WEEK'
+  | 'RUN_CALENDAR'
+  | 'RUN_WALK_START';
+
+export interface TrackRung {
+  track: Track;
+  role: TrackRole;
+  rank: number;
+  rung_id: string;
+  template_id: string;
+  dose: RunDose;
+  reason_code: RungReason;
+  /** One line of spacing advice. Never a day. */
+  advice: string;
+  /** The ladder position this rung is on: what `advanceTrack` moves from. */
+  phase: PhaseType;
+  position: number;
+}
+
+interface LadderRung {
+  id: string;
+  templates: string[];
+  kind: string;
+  dose: Omit<RunDose, 'label'> & { minutes?: number; strides?: boolean };
+}
+
+const CALENDAR_PHASES: PhaseType[] = ['peak', 'taper', 'race'];
+
+export type RunnerLevel = 'new' | 'regular' | 'high';
+
+export function runnerLevel(profile: RunningProfile): RunnerLevel {
+  const runs = resolvedInputs(profile).current_runs_per_week;
+  return runs >= RUNNER_LEVEL_AT.high ? 'high' : runs >= RUNNER_LEVEL_AT.regular ? 'regular' : 'new';
+}
+
+/** The ladder a hard track climbs in a phase, or null where it does not run. */
+export function ladderFor(
+  track: 'quality' | 'compromised',
+  phase: PhaseType,
+  profile: RunningProfile,
+): LadderRung[] | null {
+  const level = runnerLevel(profile);
+  const experienced = isExperiencedRacer(profile);
+  const q = LADDERS.quality as Record<string, LadderRung[]>;
+  const c = LADDERS.compromised as Record<string, LadderRung[]>;
+  if (track === 'quality') {
+    if (phase === 'foundation' && level === 'new') return q.foundation_new_runner;
+    if (phase === 'build' && level === 'new') return q.build_new_runner;
+    return q[phase] ?? null;
+  }
+  if (phase === 'foundation') return c.foundation_light;
+  if ((phase === 'build' || phase === 'specific') && experienced) return c[`${phase}_experienced`];
+  return c[phase] ?? null;
+}
+
+const perRepMinutes = (d: { rep_minutes?: number; rep_meters?: number }) =>
+  d.rep_minutes ?? ((d.rep_meters ?? 0) / 1000) * MINUTES_PER_KM_ESTIMATE;
+
+/** The hard running in a dose, in minutes and in metres. */
+export function hardRunning(dose: Pick<RunDose, 'reps' | 'rep_minutes' | 'rep_meters'>) {
+  const reps = dose.reps ?? 0;
+  return { hard_minutes: reps * perRepMinutes(dose), meters: reps * (dose.rep_meters ?? 0) };
+}
+
+/**
+ * Reps held to 25% above the athlete's last full session on the track, or to
+ * 60% of the rung with nothing to go on. Never more than the rung asks for.
+ */
+function limitedReps(
+  track: 'quality' | 'compromised', dose: LadderRung['dose'],
+  last: { hard_minutes: number; meters: number } | undefined,
+): number {
+  const reps = dose.reps ?? 1;
+  if (!last) return Math.max(1, Math.round(reps * NO_HISTORY_FRACTION));
+  const per = track === 'compromised' ? (dose.rep_meters ?? 0) : perRepMinutes(dose);
+  const had = track === 'compromised' ? last.meters : last.hard_minutes;
+  if (!per || !had) return Math.max(1, Math.round(reps * NO_HISTORY_FRACTION));
+  return Math.max(1, Math.min(reps, Math.floor((had * PHASE_CHANGE_LIMIT) / per)));
+}
+
+/** One more repetition a week past the top of a ladder, up to the caps. */
+function extendedReps(track: 'quality' | 'compromised', rung: LadderRung, extra: number): number {
+  const reps = (rung.dose.reps ?? 1) + Math.max(0, extra - 1);
+  if (track === 'compromised') return Math.min(reps, EXTENSION_CAPS.compromised_rounds);
+  if (rung.kind.startsWith('one_k')) return Math.min(reps, EXTENSION_CAPS.one_k_reps);
+  const per = perRepMinutes(rung.dose);
+  const cap = per ? Math.floor(EXTENSION_CAPS.threshold_minutes / per) : reps;
+  return Math.max(rung.dose.reps ?? 1, Math.min(reps, cap));
+}
+
+const distanceLabel = (m: number) => (m === 1000 ? '1K' : m === 1609 ? '1 mile' : `${m} m`);
+
+function labelFor(kind: string, d: Partial<RunDose>): string {
+  const reps = d.reps ?? 0;
+  switch (kind) {
+    case 'tempo': return `Tempo ${reps}x${d.rep_minutes} min`;
+    case 'threshold': return `Threshold ${reps}x${d.rep_minutes} min`;
+    case 'threshold_mile': return `Threshold ${reps}x1 mile`;
+    case 'one_k': return `${reps}x1K`;
+    case 'one_k_race': return `${reps}x1K at race effort`;
+    case 'one_k_crisp': return `${reps}x1K, crisp`;
+    case 'compromised': return `${reps} x (station + ${distanceLabel(d.rep_meters ?? 0)})`;
+    case 'half_simulation': return 'Half simulation: 4 x (1K + station)';
+    case 'primer': return 'Pre-Race Primer 20';
+    case 'easy_strides': return `Easy ${d.minutes} min + strides`;
+    case 'run_walk': return 'Run-walk 10 x (2 min run, 1 min walk)';
+    case 'long': return `Long run ${d.minutes} min`;
+    default: return `Easy ${d.minutes} min`;
+  }
+}
+
+/**
+ * The station this week's compromised rounds open with: rotated a week at a
+ * time through what the athlete has, early stations only in Foundation,
+ * lighter weeks and Taper, and 15 air squats when nothing else is available.
+ */
+export function stationFor(week: WeekContext): StationOption {
+  const early = week.phase === 'foundation' || week.phase === 'taper' || week.lighter;
+  const kit = new Set(week.equipment);
+  const options = STATIONS.filter(s => (!s.heavy || !early) && s.equipment.some(e => kit.has(e)));
+  if (!options.length) return NO_EQUIPMENT_STATION;
+  return options[(week.programWeek - 1) % options.length];
+}
+
+function adviceFor(track: Track, kind: string, profile: RunningProfile): string {
+  const easy = track === 'easy' || kind === 'easy_strides';
+  if (easy) {
+    return (profile.doubles_per_week ?? 0) > 0 && profile.load_capacity !== 1
+      ? `${SPACING_ADVICE.easy} ${SPACING_ADVICE.doubles}`
+      : SPACING_ADVICE.easy;
+  }
+  return track === 'long' ? SPACING_ADVICE.long : SPACING_ADVICE.hard;
+}
+
+/**
+ * The week's rung on one track: the template, its dose and why.
+ *
+ * Positions are per phase. A phase change enters the new phase's first rung,
+ * reduced by the 25% rule when the athlete did not reach the last rung of the
+ * phase before, or when the plan starts after Foundation with nothing to go
+ * on. A lighter week takes one repetition or round off (Long, 80% of the
+ * block's longest) and does not move the track. Peak, Taper and Race week
+ * follow the calendar and never step up to catch up.
+ *
+ * `canUse` is the engine's eligibility for this athlete; the first eligible
+ * template the week has not already used is taken, so two runs in one week
+ * never share a template. Null when no template on the rung is possible.
+ */
+export function rungForWeek(
+  slot: TrackSlot,
+  state: TrackState | null,
+  week: WeekContext,
+  history: TrackHistory,
+  opts: { canUse: CanUse; used?: Set<string> },
+): TrackRung | null {
+  const pick = (ids: string[], dose?: Omit<RunDose, 'label'>) =>
+    ids.find(id => opts.canUse(id, dose) && !opts.used?.has(id)) ?? null;
+  const done = (rung: { id: string; kind: string }, template_id: string | null,
+    dose: Omit<RunDose, 'label'>, reason: RungReason, position: number): TrackRung | null => {
+    if (!template_id) return null;
+    return {
+      track: slot.track, role: slot.role, rank: slot.rank,
+      rung_id: rung.id, template_id,
+      dose: { ...dose, label: labelFor(rung.kind, dose) },
+      reason_code: reason,
+      advice: adviceFor(slot.track, rung.kind, week.profile),
+      phase: week.phase, position,
+    };
+  };
+  const { profile } = week;
+  const level = runnerLevel(profile);
+
+  if (slot.track === 'long') return longRung(slot, state, week, history, pick, done, level);
+  if (slot.track === 'easy') {
+    const ladder = LADDERS.easy;
+    const start = EASY_START_POSITION[level];
+    const position = Math.min(ladder.minutes.length - 1, Math.max(0, state?.position ?? start));
+    const minutes = ladder.minutes[position];
+    const strides = slot.variant === 'strides';
+    const ids = strides ? ladder.strides_templates
+      : slot.role === 'optional' ? ladder.optional_templates : ladder.templates;
+    const dose = { minutes, rpe: '3-4', ...(strides ? { strides: true } : {}) };
+    return done({ id: `easy.${minutes}${strides ? '.strides' : ''}`, kind: strides ? 'easy_strides' : 'easy' },
+      pick(ids, dose), dose, state ? 'RUN_CURRENT' : 'RUN_START', position);
+  }
+
+  const track = slot.track;
+  const ladder = ladderFor(track, week.phase, profile);
+  if (!ladder?.length) return null;
+
+  // Where on this phase's ladder, and why.
+  let position: number;
+  let reason: RungReason;
+  if (CALENDAR_PHASES.includes(week.phase)) {
+    position = 0;
+    reason = 'RUN_CALENDAR';
+  } else if (state && state.phase === week.phase) {
+    position = state.position;
+    reason = position >= ladder.length ? 'RUN_EXTENDED' : 'RUN_CURRENT';
+  } else if (state?.phase) {
+    const before = ladderFor(track, state.phase, profile);
+    const behind = !!before?.length && state.position < before.length - 1;
+    position = behind ? -1 : 0;
+    reason = behind ? 'RUN_PHASE_ENTRY_REDUCED' : 'RUN_PHASE_ENTRY';
+  } else {
+    // No state: the track's first week. Where its ladder starts, unless the
+    // plan began after Foundation (a shorter plan) or predates the tracks;
+    // both start reduced, from the athlete's recent runs or at 60%.
+    const reduced = week.firstPhase !== 'foundation' || week.cutover;
+    position = reduced ? -1 : 0;
+    reason = reduced ? 'RUN_PHASE_ENTRY_REDUCED' : 'RUN_START';
+  }
+
+  const rung = ladder[Math.max(0, Math.min(position, ladder.length - 1))];
+  const dose: LadderRung['dose'] = { ...rung.dose };
+  if (position === -1) dose.reps = limitedReps(track, rung.dose, history.last_full[track]);
+  if (position >= ladder.length) dose.reps = extendedReps(track, rung, position - (ladder.length - 1));
+  if (reason === 'RUN_CALENDAR' && dose.reps != null && history.last_full[track]) {
+    // Scaled to the last completed work: a calendar rung never steps up more
+    // than the 25% rule allows from it.
+    dose.reps = limitedReps(track, rung.dose, history.last_full[track]);
+  }
+  if (week.lighter && dose.reps != null) {
+    dose.reps = Math.max(1, dose.reps - 1);
+    reason = 'RUN_HOLD_LIGHTER_WEEK';
+  }
+
+  if (track === 'compromised') dose.station = toStation(stationFor(week));
+  let template_id: string | null;
+  if (rung.kind === 'half_simulation') {
+    // The simulation is its own stations; only its effort is set. Its fallback
+    // is a station-and-1K session, which takes the week's station.
+    const simDose = { rpe: dose.rpe };
+    template_id = pick(rung.templates.slice(0, 1), simDose);
+    if (template_id) return done(rung, template_id, simDose, reason, position);
+    template_id = pick(rung.templates.slice(1), dose);
+  } else {
+    template_id = pick(rung.templates, dose);
+  }
+  return done(rung, template_id, dose, reason, position);
+}
+
+const toStation = (s: StationOption) => ({
+  exercise_id: s.exercise_id, prescription_type: s.prescription_type,
+  quantity: s.quantity, quantity_unit: s.quantity_unit, intensity_note: s.intensity_note,
+});
+
+/** The templates a rung may be run on, in preference order. */
+export function rungTemplates(track: Track, rungId: string, optional = false): string[] {
+  if (track === 'long') {
+    return rungId === LADDERS.long.run_walk.id ? LADDERS.long.run_walk.templates : LADDERS.long.templates;
+  }
+  if (track === 'easy') {
+    if (rungId.endsWith('.strides')) return LADDERS.easy.strides_templates;
+    return optional ? LADDERS.easy.optional_templates : LADDERS.easy.templates;
+  }
+  const ladders = (LADDERS as Record<string, any>)[track] as Record<string, LadderRung[]>;
+  for (const ladder of Object.values(ladders)) {
+    const rung = ladder.find(r => r.id === rungId);
+    if (rung) return rung.templates;
+  }
+  return [];
+}
+
+/** The Long run's minutes for the week. */
+export function longMinutes(
+  state: TrackState | null, week: WeekContext, history: TrackHistory, level: RunnerLevel,
+): number {
+  const ceiling = LONG_CEILING_MINUTES[level];
+  const phaseCap = week.phase === 'build' ? ceiling - LONG_BUILD_BELOW_CEILING : ceiling;
+  const initial = Math.min(ceiling,
+    Math.max(LONG_MIN_MINUTES, week.profile.longest_recent_run_minutes ?? LONG_MIN_MINUTES));
+  const current = state?.long_minutes ?? initial;
+  const blockMax = history.longest_block_minutes ?? current;
+
+  if (week.phase === 'peak') return Math.round(blockMax * LONG_PEAK_FRACTION);
+  if (week.phase === 'taper') return Math.round(blockMax * LONG_TAPER_FRACTION);
+  if (week.lighter) return Math.round(blockMax * LIGHTER_LONG_FRACTION);
+
+  let minutes = Math.min(phaseCap, current);
+  // Never more than 10% past the longest run of the last 30 days.
+  if (history.longest_30d_minutes != null) {
+    minutes = Math.min(minutes, Math.max(LONG_MIN_MINUTES, Math.floor(history.longest_30d_minutes * 1.1)));
+  }
+  return minutes;
+}
+
+/** The next Long run after one is completed: the smaller of 5 minutes or 10% more. */
+export function nextLongMinutes(longest30d: number): number {
+  return longest30d + Math.min(5, Math.floor(longest30d * 0.1));
+}
+
+function longRung(
+  slot: TrackSlot, state: TrackState | null, week: WeekContext, history: TrackHistory,
+  pick: (ids: string[], dose?: Omit<RunDose, 'label'>) => string | null,
+  done: (rung: { id: string; kind: string }, t: string | null, d: Omit<RunDose, 'label'>,
+    r: RungReason, p: number) => TrackRung | null,
+  level: RunnerLevel,
+): TrackRung | null {
+  const recent = Math.max(week.profile.longest_recent_run_minutes ?? 0, history.longest_30d_minutes ?? 0);
+  // A new runner who cannot yet run 20 minutes starts on run-walk.
+  if (level === 'new' && state?.long_minutes == null && recent < LONG_MIN_MINUTES) {
+    const rw = LADDERS.long.run_walk;
+    return done(rw, pick(rw.templates, {}), {}, 'RUN_WALK_START', 0);
+  }
+  const minutes = longMinutes(state, week, history, level);
+  const reason: RungReason = CALENDAR_PHASES.includes(week.phase) ? 'RUN_CALENDAR'
+    : week.lighter ? 'RUN_HOLD_LIGHTER_WEEK' : state ? 'RUN_CURRENT' : 'RUN_START';
+  // An experienced racer's Foundation strides ride on the end of the Long run.
+  const strides = week.phase === 'foundation' && isExperiencedRacer(week.profile);
+  const dose = { minutes, rpe: '3-4', ...(strides ? { strides: true } : {}) };
+  return done({ id: `long.${minutes}`, kind: 'long' }, pick(LADDERS.long.templates, dose),
+    dose, reason, minutes);
+}
+
+/* ----------------------------------------------------------- the plan --- */
+
+/** The stimulus an optional session is queued under: it matches no requirement. */
+export const OPTIONAL_STIMULUS = 'optional_run';
+
+/**
+ * A session the running coach decided on, ready to queue: a track rung, or an
+ * optional extra (the erg add-on, race week's easy session).
+ */
+export interface PlannedTrackSession {
+  template_id: string;
+  /** The stimulus it fills, or `OPTIONAL_STIMULUS` for an optional one. */
+  stimulus_type: string;
+  track: Track | null;
+  rung_id: string | null;
+  dose: RunDose;
+  role: TrackRole;
+  advice: string;
+  reason_code: RungReason | null;
+}
+
+export interface RunningWeekPlan {
+  budget: SessionBudget;
+  count: RunCount;
+  slots: TrackSlot[];
+  rungs: TrackRung[];
+  /** Track and optional sessions to queue, in protected order. */
+  sessions: PlannedTrackSession[];
+  /** The week's stimulus requirements (`trackWeekStimuli`). */
+  requirements: StimulusTarget[];
+  /** Tracks the week owes but no template could serve. */
+  unfilled: Track[];
+}
+
+/**
+ * The running coach's whole decision for one week: how many runs, which
+ * tracks, the rung on each, and what the week owes. Pure, so the same inputs
+ * always plan the same week.
+ */
+export function planRunningWeek(args: {
+  profile: RunningProfile;
+  week: WeekContext;
+  history: TrackHistory;
+  /** The program's finished weeks under the tracks, oldest first. */
+  runWeeks: (RunWeek & { outcome?: WeekOutcome })[];
+  states: Partial<Record<Track, TrackState>>;
+  /** The engine's eligibility for this athlete, by template id and dose. */
+  canUse: CanUse;
+  /** Easy erg templates the athlete can do, in preference order, for the add-on. */
+  ergTemplates: string[];
+}): RunningWeekPlan {
+  const { profile, week, history, states } = args;
+  const budget = weeklySessionBudget(profile, week.phase);
+  const count = runCountThisWeek(profile, {
+    weeks: args.runWeeks, week: { phase: week.phase, lighter: week.lighter }, budget,
+  });
+  const slots = tracksForWeek(count.runs, week.phase, isExperiencedRacer(profile), {
+    phaseWeek: week.phaseWeek, optionalRun: count.optional_run,
+  });
+
+  const used = new Set<string>();
+  const rungs: TrackRung[] = [];
+  const unfilled: Track[] = [];
+  for (const slot of slots) {
+    const rung = rungForWeek(slot, states[slot.track] ?? null, week, history,
+      { canUse: args.canUse, used });
+    if (!rung) { if (slot.role !== 'optional') unfilled.push(slot.track); continue; }
+    used.add(rung.template_id);
+    rungs.push(rung);
+  }
+
+  const sessions: PlannedTrackSession[] = rungs.map(r => ({
+    template_id: r.template_id,
+    stimulus_type: r.role === 'optional' ? OPTIONAL_STIMULUS : TRACK_STIMULUS[r.track],
+    track: r.track, rung_id: r.rung_id, dose: r.dose, role: r.role,
+    advice: r.advice, reason_code: r.reason_code,
+  }));
+
+  // Optional extras: never owed, ranked last, and skipping one changes nothing.
+  if (budget.erg_addon) {
+    const id = args.ergTemplates.find(t => !used.has(t));
+    if (id) {
+      used.add(id);
+      sessions.push({
+        template_id: id, stimulus_type: OPTIONAL_STIMULUS, track: null, rung_id: null,
+        dose: { minutes: ERG_ADDON_MINUTES.max, rpe: '3-4', label: `Easy erg ${ERG_ADDON_MINUTES.max} min, after strength` },
+        role: 'optional', advice: SPACING_ADVICE.easy, reason_code: null,
+      });
+    }
+  }
+  if (budget.race_week_easy) {
+    const id = LADDERS.easy.optional_templates.find(t => args.canUse(t, { minutes: 20 }) && !used.has(t))
+      ?? args.ergTemplates.find(t => !used.has(t));
+    if (id) {
+      sessions.push({
+        template_id: id, stimulus_type: OPTIONAL_STIMULUS, track: null, rung_id: null,
+        dose: { minutes: RACE_WEEK_EASY_MINUTES.max, rpe: '3', label: `Easy ${RACE_WEEK_EASY_MINUTES.max} min, run or erg` },
+        role: 'optional', advice: SPACING_ADVICE.easy, reason_code: null,
+      });
+    }
+  }
+
+  const requirements = trackWeekStimuli({
+    slots: slots.filter(s => s.role !== 'optional'),
+    stimulusFor: t => TRACK_STIMULUS[t as Track],
+    strength: budget.strength,
+    easyErg: count.easy_erg,
+    easyAerobicFirst: budget.easy_aerobic_first,
+  });
+
+  return { budget, count, slots, rungs, sessions, requirements, unfilled };
 }

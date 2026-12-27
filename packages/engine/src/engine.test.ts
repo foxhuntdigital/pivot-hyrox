@@ -266,6 +266,13 @@ describe('Hard guardrails (PRD §9.4)', () => {
       }
     });
 
+    test('a running coach rung may run in a taper; the same session undosed may not', () => {
+      const long = TEMPLATES.find(t => t.id === 'run_long_aerobic_01')!;
+      assert.ok(!eligibleIn(long, 'taper'), 'a 60-minute Long run picked from the pool');
+      const dosed = { ...long, dose: { minutes: 40, label: 'Long run 40 min' } };
+      assert.ok(eligibleIn(dosed, 'taper'), 'the taper rung: 57% of the block\'s longest');
+    });
+
     test('race week refuses simulations and benchmarks', () => {
       assert.ok(!phaseAllowsFamily('race', 'simulation'));
       assert.ok(!phaseAllowsFamily('race', 'benchmark'));

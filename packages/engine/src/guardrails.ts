@@ -228,9 +228,14 @@ export const TAPER_FAMILIES = ['recovery', 'micro', 'run_quality', 'ski_quality'
  * round — it belongs to the last two weeks and nowhere else, so a Pre-Race
  * Primer cannot turn up in the middle of a build block.
  */
-export function phaseAllowsFamily(phase: string, family: string): boolean {
-  if (phase === 'taper') return (TAPER_FAMILIES as readonly string[]).includes(family);
+export function phaseAllowsFamily(phase: string, family: string, dosed = false): boolean {
   if (phase === 'race') return !(MAXIMAL_FAMILIES as readonly string[]).includes(family);
+  if (phase === 'taper') {
+    // A running coach rung is already the taper: its dose is the calendar's
+    // (a 40-minute Long run, two compromised rounds), decided by rules that
+    // never step up. The family list is for sessions chosen from a pool.
+    return dosed || (TAPER_FAMILIES as readonly string[]).includes(family);
+  }
   return family !== 'taper';
 }
 
@@ -297,7 +302,7 @@ export function checkEligibility(
     return { eligible: false, swaps: [], codes };
   }
 
-  if (!phaseAllowsFamily(input.phase_type, template.workout_family)) {
+  if (!phaseAllowsFamily(input.phase_type, template.workout_family, !!template.dose)) {
     return { eligible: false, swaps: [], codes };
   }
 

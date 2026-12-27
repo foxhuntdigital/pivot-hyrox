@@ -37,6 +37,7 @@ import { performanceTrend } from '../_shared/trends.ts';
 import { progressionFor, type ProgressionRuleRow } from '../_shared/progression.ts';
 import { personalRecordsIn } from '../_shared/prs.ts';
 import { loadProgressSnapshot } from '../_shared/progress.ts';
+import { weekLibrary, type QueueItem } from '../_shared/queue.ts';
 
 /** Per-athlete monthly ceiling. Beyond it the app falls back to local Coach. */
 const MONTHLY_MESSAGE_LIMIT = Number(Deno.env.get('COACH_MONTHLY_MESSAGE_LIMIT') ?? '200');
@@ -173,7 +174,9 @@ Deno.serve(async (req) => {
       technical_capacity: state.profile?.technical_capacity ?? null,
       symptom_flags: Object.keys(checkin?.symptom_json ?? {}),
       considerations: state.profile?.considerations ?? [],
-      candidates: content.candidates,
+      // The week's own copies, at each running rung's dose (`weekLibrary`).
+      candidates: weekLibrary(content.candidates,
+        (state.currentCycle?.session_queue_items ?? []) as QueueItem[]),
       substitutions: content.substitutions,
       // Stated preference and demonstrated deficit. Both are scoring inputs and
       // neither is a filter: every hard constraint has already run by the time

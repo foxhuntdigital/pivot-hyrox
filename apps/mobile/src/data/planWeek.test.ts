@@ -115,3 +115,18 @@ test('Do today keeps its warnings: recovery asks, a symptom stops, the rest poin
 
   assert.ok(overrideFailed('X').kind === 'alert');
 });
+
+test('an Optional run is listed but never owed, and a rung shows its spacing advice', () => {
+  const optional: QueuedSession = { ...queued('q9', 'wo_zone_2_run_45', 30), name: 'Easy 30 min', label: 'optional',
+    track: 'easy', advice: 'Fits anywhere, including after strength.' };
+  const key: QueuedSession = { ...queued('q1', 'run_threshold_02', 46), name: 'Threshold 4x6 min', label: 'key',
+    track: 'quality', advice: 'Leave a day between this and your other hard run or heavy legs.' };
+  const w = week({ upNext: [key, optional] });
+  const [k, o] = w.tiles;
+  assert.equal(o.extra, true);
+  assert.ok(o.subline.startsWith('Optional'));
+  assert.ok(k.subline.startsWith('Key'));
+  assert.equal(k.description, 'Leave a day between this and your other hard run or heavy legs.');
+  assert.equal(w.planned, 1, 'the Optional run is left out of the planned total');
+  assert.equal(w.leftLine.startsWith('1 left'), true);
+});

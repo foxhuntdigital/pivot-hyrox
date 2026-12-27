@@ -16,6 +16,7 @@ import {
 } from '../_shared/context.ts';
 import { captureFailure } from '../_shared/monitoring.ts';
 import { auditInputs } from '../_shared/audit.ts';
+import { weekLibrary, type QueueItem } from '../_shared/queue.ts';
 
 Deno.serve(async (req) => {
   const origin = req.headers.get('Origin');
@@ -47,8 +48,13 @@ Deno.serve(async (req) => {
     const unavailable = new Set<string>(body.unavailable_equipment ?? []);
     const available_equipment = state.available_equipment.filter(e => !unavailable.has(e));
 
-    const forced = body.force_template_id ? templateIndex.get(body.force_template_id) : null;
-    if (body.force_template_id && !forced) throw new HttpError(400, 'Unknown template');
+    // The week's own copies: a running track's queued template is offered at
+    // its rung's dose, here as in `today`.
+    const library = weekLibrary(content.candidates,
+      (state.currentCycle?.session_queue_items ?? []) as QueueItem[]);
+    const forcedBase = body.force_template_id ? templateIndex.get(body.force_template_id) : null;
+    if (body.force_template_id && !forcedBase) throw new HttpError(400, 'Unknown template');
+    const forced = forcedBase ? (library.find(t => t.id === forcedBase.id) ?? forcedBase) : null;
 
     const input: EngineInput = {
       local_date: today,
@@ -69,7 +75,7 @@ Deno.serve(async (req) => {
       technical_capacity: state.profile?.technical_capacity ?? null,
       symptom_flags: body.symptom_flags ?? [],
       considerations: state.profile?.considerations ?? [],
-      candidates: forced ? [forced] : content.candidates,
+      candidates: forced ? [forced] : library,
       substitutions: content.substitutions,
       // Stated preference and demonstrated deficit. Both are scoring inputs and
       // neither is a filter: every hard constraint has already run by the time

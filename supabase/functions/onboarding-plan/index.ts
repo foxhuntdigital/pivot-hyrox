@@ -13,10 +13,11 @@
  * what to do each day from the stimulus requirements, and a pre-baked queue
  * would be stale by the second day.
  */
-import { recoveryFromEnergy } from '../../../packages/engine/src/index.ts';
+import { recoveryFromEnergy, type EngineInput } from '../../../packages/engine/src/index.ts';
 import {
-  clientFor, corsHeaders, HttpError, json, loadContent, requireUser, localDate,
+  clientFor, corsHeaders, HttpError, json, loadAthleteState, loadContent, requireUser, localDate,
 } from '../_shared/context.ts';
+import { planTracksWeek, runTracksEnabled } from '../_shared/running-week.ts';
 import { captureFailure, captureProblem } from '../_shared/monitoring.ts';
 import { ensureWeekQueue } from '../_shared/queue.ts';
 import {
@@ -384,6 +385,12 @@ Deno.serve(async (req) => {
     // the Plan tab they open next both have a week in them rather than a set of
     // targets with nothing against them.
     await planFirstWeek(db, user.id, firstWeek, firstPhase, body, today);
+    // The running coach rewrites the first week's requirements as it plans it.
+    const firstWeekStimuli = firstWeek && runTracksEnabled()
+      ? ((await db.from('stimulus_requirements')
+        .select('stimulus_type, target_exposures, priority')
+        .eq('weekly_cycle_id', firstWeek.id)).data ?? null)
+      : null;
     return json({
       program_id: program.id,
       version: nextVersion,
@@ -406,12 +413,12 @@ Deno.serve(async (req) => {
         week: 1,
         total_weeks: firstPhase.weeks,
       },
-      first_week_stimuli: firstWeek
+      first_week_stimuli: firstWeekStimuli ?? (firstWeek
         ? requirements
             .filter(r => r.weekly_cycle_id === firstWeek.id)
             .map(({ stimulus_type, target_exposures, priority }) =>
               ({ stimulus_type, target_exposures, priority }))
-        : [],
+        : []),
     }, 200, origin);
   } catch (err) {
     const status = err instanceof HttpError ? err.status : 500;
@@ -499,6 +506,56 @@ async function planFirstWeek(
       .map(p => p.modality_or_domain);
     const perceived_weaknesses = ((weaknessRes.data ?? []) as { capability_key: string }[])
       .map(w => w.capability_key);
+    const input: EngineInput = {
+      local_date: today,
+      phase_type: firstPhase.phase_type,
+      days_to_race: null,
+      stimulus_requirements: [],
+      recent_sessions: [],
+      // A first plan is built for an athlete who has reported nothing yet,
+      // which is the case `recoveryFromEnergy` answers `good` to: build the
+      // week they were sold, and let the daily check-in reduce it.
+      recovery_state: recoveryFromEnergy(undefined),
+      energy: 'normal',
+      sleep_hours: null,
+      available_minutes: body?.profile?.typical_session_minutes ?? 45,
+      available_equipment: body?.equipment?.length ? body.equipment : ['bodyweight'],
+      low_impact_required: body?.profile?.impact_tolerance === 'low',
+      symptom_flags: [],
+      considerations: body?.profile?.considerations ?? [],
+      candidates: content.candidates,
+      substitutions: content.substitutions,
+      /**
+       * The experience answers, which every later week's planning and every
+       * day's decision read from the profile. The first week was planned
+       * without them, so it could queue a session the technical gate then
+       * refuses to build (a dumbbell athlete at experience 2 was given
+       * Burpee Broad Jump · Durability, technical demand 3, and could only
+       * read "Not one you can do today" about it). Load is the sized value,
+       * the same one the week's targets use.
+       */
+      load_capacity: loadCapacity,
+      technical_capacity: body?.profile?.technical_capacity ?? null,
+      /**
+       * The two things the athlete just told us, at exactly the authority
+       * they were given.
+       *
+       * Onboarding asks what they enjoy and what they think needs work, and a
+       * first plan built as though those answers never happened would make
+       * the questions cosmetic. Read from their tables rather than resent in
+       * the body, so what ranks the plan is what was actually stored.
+       *
+       * `capability_needs` stays absent, and that absence is correct rather
+       * than pending: a first plan is built for an athlete with no completed
+       * sessions, so there is no evidence a deficit could be read from.
+       * Perceived weakness is NOT promoted to fill the gap — it keeps the
+       * 0.08 it is worth beside evidence, because "nothing has been measured
+       * yet" is not a reason to treat a belief as a measurement.
+       */
+      preferred_families,
+      avoided_families,
+      perceived_weaknesses,
+    };
     await ensureWeekQueue({
       db,
       cycleId: first.id,
@@ -509,56 +566,22 @@ async function planFirstWeek(
       })),
       templates: content.templates,
       exercises: content.exercises,
-      input: {
-        local_date: today,
-        phase_type: firstPhase.phase_type,
-        days_to_race: null,
-        stimulus_requirements: [],
-        recent_sessions: [],
-        // A first plan is built for an athlete who has reported nothing yet,
-        // which is the case `recoveryFromEnergy` answers `good` to: build the
-        // week they were sold, and let the daily check-in reduce it.
-        recovery_state: recoveryFromEnergy(undefined),
-        energy: 'normal',
-        sleep_hours: null,
-        available_minutes: body?.profile?.typical_session_minutes ?? 45,
-        available_equipment: body?.equipment?.length ? body.equipment : ['bodyweight'],
-        low_impact_required: body?.profile?.impact_tolerance === 'low',
-        symptom_flags: [],
-        considerations: body?.profile?.considerations ?? [],
-        candidates: content.candidates,
-        substitutions: content.substitutions,
-        /**
-         * The experience answers, which every later week's planning and every
-         * day's decision read from the profile. The first week was planned
-         * without them, so it could queue a session the technical gate then
-         * refuses to build (a dumbbell athlete at experience 2 was given
-         * Burpee Broad Jump · Durability, technical demand 3, and could only
-         * read "Not one you can do today" about it). Load is the sized value,
-         * the same one the week's targets use.
-         */
-        load_capacity: loadCapacity,
-        technical_capacity: body?.profile?.technical_capacity ?? null,
-        /**
-         * The two things the athlete just told us, at exactly the authority
-         * they were given.
-         *
-         * Onboarding asks what they enjoy and what they think needs work, and a
-         * first plan built as though those answers never happened would make
-         * the questions cosmetic. Read from their tables rather than resent in
-         * the body, so what ranks the plan is what was actually stored.
-         *
-         * `capability_needs` stays absent, and that absence is correct rather
-         * than pending: a first plan is built for an athlete with no completed
-         * sessions, so there is no evidence a deficit could be read from.
-         * Perceived weakness is NOT promoted to fill the gap — it keeps the
-         * 0.08 it is worth beside evidence, because "nothing has been measured
-         * yet" is not a reason to treat a belief as a measurement.
-         */
-        preferred_families,
-        avoided_families,
-        perceived_weaknesses,
-      },
+      input,
+      /**
+       * With running tracks on, the first week's runs are the athlete's first
+       * rungs and its requirements are rewritten to match. Read back through
+       * the same state loader `today` uses, so both plan a week the same way.
+       */
+      planner: runTracksEnabled()
+        ? async () => {
+            const state = await loadAthleteState(db, userId, today);
+            if (!state.currentCycle?.id) return [];
+            return (await planTracksWeek({
+              db, userId, today, state,
+              templates: content.candidates, exercises: content.exercises, input, rotation: 0,
+            })).items;
+          }
+        : undefined,
     });
   } catch (e) {
     console.error('first week queue not planned', (e as Error).message);

@@ -6,6 +6,7 @@
  * deterministic functions where possible; unit-testable fixtures"), so nothing
  * here reaches for a connection.
  */
+import type { RunDose } from './dose.ts';
 
 /** Stored vocabulary. The consumer UI renders these as Full/Express/Micro. */
 export type VariantCode = 'green' | 'yellow' | 'red';
@@ -215,6 +216,13 @@ export interface WorkoutTemplate {
   tags: string[];
   variants: Variant[];
   blocks: WorkoutBlock[];
+  /**
+   * The running track dose this template was prepared with (`applyDose`).
+   * Absent on a library template; present on the copy a week's track rung
+   * hands to the engine, so the session started is the rung's, not the
+   * template's own.
+   */
+  dose?: RunDose;
 }
 
 /** A weekly stimulus the program still needs (PRD §11: stimulus_requirements). */
