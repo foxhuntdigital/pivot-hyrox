@@ -64,8 +64,27 @@ interface PlanRequest {
     rebuilding?: boolean;
     impact_tolerance?: 'low' | 'normal' | 'high';
     considerations?: string[];
+    /**
+     * The running coach inputs (migration 0031): what the week's run count and
+     * the first rungs are sized from. Each is optional; one left out stays
+     * unanswered and the planner reads its conservative default.
+     */
+    training_days_per_week?: number;
+    doubles_per_week?: number;
+    current_runs_per_week?: number;
+    longest_recent_run_minutes?: number;
+    hybrid_races_completed?: number;
   };
 }
+
+/** The running inputs and the whole-number range each one accepts. */
+const RUNNING_INPUT_RANGES = {
+  training_days_per_week: [3, 6],
+  doubles_per_week: [0, 3],
+  current_runs_per_week: [0, 7],
+  longest_recent_run_minutes: [0, 180],
+  hybrid_races_completed: [0, 2],
+} as const;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -192,6 +211,21 @@ Deno.serve(async (req) => {
         patch.rebuilding_ceiling_set_at = new Date().toISOString();
       }
       if (body.profile.considerations) patch.considerations = body.profile.considerations;
+
+      let answeredRunning = false;
+      for (const [key, [min, max]] of Object.entries(RUNNING_INPUT_RANGES)) {
+        const v = (body.profile as Record<string, unknown>)[key];
+        if (v == null) continue;
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) {
+          throw new HttpError(400, `profile.${key} must be an integer ${min}-${max}`);
+        }
+        patch[key] = v;
+        answeredRunning = true;
+      }
+      // Doubles are not asked of an athlete rebuilding capacity, and an answer
+      // sent anyway is not one the plan may use.
+      if (body.profile.load_capacity === 1) patch.doubles_per_week = 0;
+      if (answeredRunning) patch.running_inputs_confirmed_at = new Date().toISOString();
 
       const { error } = await db.from('athlete_profiles')
         .update(patch).eq('user_id', user.id);

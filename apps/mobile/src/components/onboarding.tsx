@@ -17,7 +17,7 @@ import { track } from '@/lib/analytics';
 import { daysInMonth, readDateChoice, tapDateChip } from '@/state/dateChoice';
 
 /** D02–D08 inclusive: the steps an athlete actually walks through. */
-export const TOTAL_STEPS = 7;
+export const TOTAL_STEPS = 8;
 
 /**
  * The way out of onboarding.

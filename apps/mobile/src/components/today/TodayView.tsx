@@ -37,6 +37,8 @@ import { LENGTH_NAME, checkinLine, readinessLine } from '@/data/todayView';
 import { variantOverrideFailed, variantSource, variantStep, type VariantStep } from '@/data/variantChoice';
 import { hoursToClock, mmss, isoDayLabel, clockTime, LOW_SLEEP_HOURS } from '@/lib/format';
 import { track } from '@/lib/analytics';
+import { needsRunningConfirm } from '@/data/runningInputs';
+import { RunningConfirmCard } from './RunningConfirmCard';
 
 const MOVEMENT_WORD = { run: 'Run', erg: 'Erg', station: 'Stations' } as const;
 
@@ -330,6 +332,12 @@ export function TodayView() {
             <Chevron dir="right" />
           </Pressable>
         ) : null}
+
+        {/* The running inputs, once, for an athlete who predates them. Held back
+            while the capacity card shows, so Today never opens on two asks. */}
+        {state.profile.load_capacity != null && needsRunningConfirm({
+          confirmedAt: state.profile.running_inputs_confirmed_at, hasPlan: !!plan.phase,
+        }) ? <RunningConfirmCard /> : null}
 
         {/* ── Today ───────────────────────────────────────────────────────── */}
         <View style={{

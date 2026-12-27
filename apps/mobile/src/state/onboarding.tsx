@@ -20,6 +20,7 @@ import { track } from '@/lib/analytics';
 import { useSession } from './session';
 import { draftGoals, EMPTY_TARGETS_TEXT, NO_GOALS, type TargetsText } from '../data/goals';
 import { saveGoals } from '../data/goalsRepo';
+import { NO_RUNNING_INPUTS, runningInputsToSave, type RunningInputs } from '../data/runningInputs';
 
 export type Goal = 'finish_healthy' | 'performance' | 'custom';
 
@@ -74,6 +75,11 @@ export interface OnboardingDraft {
    */
   load_capacity: number | null;
   technical_capacity: number | null;
+  /**
+   * The running coach inputs (migration 0031), null until answered. Doubles is
+   * not asked of a load capacity 1 athlete and is sent as 0 for them.
+   */
+  running: RunningInputs;
   equipment: string[];
   typical_session_minutes: number;
   schedule_predictability: number;
@@ -113,6 +119,7 @@ const EMPTY_DRAFT: OnboardingDraft = {
   // never gave.
   load_capacity: null,
   technical_capacity: null,
+  running: NO_RUNNING_INPUTS,
   equipment: [],
   typical_session_minutes: 45,
   schedule_predictability: 0.5,
@@ -205,6 +212,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         // templates carry a `technical_demand` to compare it against.
         load_capacity: draft.load_capacity,
         technical_capacity: draft.technical_capacity,
+        ...runningInputsToSave(draft.running, draft.load_capacity),
       },
     });
     /**

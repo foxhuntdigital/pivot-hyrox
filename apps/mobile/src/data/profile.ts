@@ -7,8 +7,9 @@
  * Elapsed time is not consent, so no threshold here lifts a guardrail.
  */
 import type { RunSurface, SpeedUnit } from '../lib/speed.ts';
+import { NO_RUNNING_INPUTS, type RunningInputs } from './runningInputs.ts';
 
-export interface AthleteProfile {
+export interface AthleteProfile extends RunningInputs {
   display_name: string;
   /**
    * What the athlete can absorb and how technical a session they can perform
@@ -44,6 +45,11 @@ export interface AthleteProfile {
   speed_unit: SpeedUnit;
   /** The last Treadmill / Outdoor choice, so the next session opens on it. */
   run_surface: RunSurface | null;
+  /**
+   * When the running inputs were last answered or confirmed (migration 0031).
+   * Null shows the one-time confirm prompt to an athlete with a plan.
+   */
+  running_inputs_confirmed_at: string | null;
 }
 
 export type ImpactTolerance = 'low' | 'normal' | 'high';
@@ -160,6 +166,8 @@ export const EMPTY_PROFILE: AthleteProfile = {
   impact_tolerance: 'normal',
   speed_unit: 'mph',
   run_surface: null,
+  ...NO_RUNNING_INPUTS,
+  running_inputs_confirmed_at: null,
 };
 
 /**
