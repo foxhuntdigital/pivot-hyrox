@@ -86,6 +86,18 @@ Conversion: `mph = 3600 / (pace_s_per_km × 1.609344)`. For example, 6.5 mph is
 
 ## 3. Target pace for each rep
 
+> **Replaced (27 Dec 2026).** Per-rep targets are now the running coach's pace
+> stages in `docs/running-coach.md` ("Pace targets"), built in
+> `supabase/functions/_shared/running-pace.ts`: effort first, a range only from
+> 3 comparable sessions or a 5K benchmark, and no target ever moved by a goal.
+> The worked example below asked for a 17% faster 1K repeat pace in 12 weeks,
+> which is the goal-driven target the running coach rules out. It is kept for
+> the record and should not be built.
+>
+> §4's projected finish stays a separate feature. Its run time should come from
+> `raceLegEstimate` in that module, so the Progress card and the running
+> coach's goal check never disagree about the athlete's race legs.
+
 Workouts prescribe effort (RPE) only, so the target is worked out for each
 athlete. **It starts from current fitness, moves towards the goal, and never goes
 past the goal.**
