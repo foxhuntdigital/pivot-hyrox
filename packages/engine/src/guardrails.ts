@@ -209,6 +209,31 @@ export function templateIntensity(template: WorkoutTemplate): number {
   return Math.min(1, Math.max(...nums) / 10);
 }
 
+/**
+ * Families a taper narrows to (PRD §9.4): race-specific sharpening and
+ * recovery, with generic progression overridden.
+ *
+ * `taper` is the family the three taper runs were authored in, and it was
+ * missing here — so Sharpen 4x400, Race Week 3x1K and Pre-Race Primer 20
+ * could be planned in any phase except the one they were written for.
+ */
+export const TAPER_FAMILIES = ['recovery', 'micro', 'run_quality', 'ski_quality', 'taper'] as const;
+
+/**
+ * Whether a phase may schedule a family at all.
+ *
+ * Taper takes only `TAPER_FAMILIES`. Race week keeps everything a normal week
+ * would except maximal efforts: a simulation or benchmark days before the
+ * event spends what the taper saved. The `taper` family is the other way
+ * round — it belongs to the last two weeks and nowhere else, so a Pre-Race
+ * Primer cannot turn up in the middle of a build block.
+ */
+export function phaseAllowsFamily(phase: string, family: string): boolean {
+  if (phase === 'taper') return (TAPER_FAMILIES as readonly string[]).includes(family);
+  if (phase === 'race') return !(MAXIMAL_FAMILIES as readonly string[]).includes(family);
+  return family !== 'taper';
+}
+
 export interface EligibilityResult {
   eligible: boolean;
   swaps: { from: string; to: string; reason: string }[];
@@ -272,10 +297,7 @@ export function checkEligibility(
     return { eligible: false, swaps: [], codes };
   }
 
-  // Taper narrows to race-specific and recovery work; generic progression is
-  // overridden (PRD §9.4).
-  if (input.phase_type === 'taper' &&
-      !['recovery', 'micro', 'run_quality', 'ski_quality'].includes(template.workout_family)) {
+  if (!phaseAllowsFamily(input.phase_type, template.workout_family)) {
     return { eligible: false, swaps: [], codes };
   }
 

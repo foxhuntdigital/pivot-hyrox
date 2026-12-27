@@ -17,6 +17,12 @@ import { score } from './rank.ts';
 import { transformBlocks, preservesPrimaryStimulus } from './transform.ts';
 
 /**
+ * 2.3.0: phase family rules (`phaseAllowsFamily`). Taper admits the `taper`
+ * family it had been missing, race week admits it and refuses simulations and
+ * benchmarks, and every other phase refuses it. A taper or race-week decision
+ * can now pick a session 2.2.0 never offered, and a build-week one cannot pick
+ * the Pre-Race Primer it sometimes did.
+ *
  * 2.2.0: the muscular_endurance training domain serves its template's own
  * `primary_goal` in `matchesStimulus` (threshold for EMOMs and metcons,
  * strength for the station Strength-Power sessions), where 2.1.0 served no goal
@@ -32,7 +38,7 @@ import { transformBlocks, preservesPrimaryStimulus } from './transform.ts';
  * 2.0.0: `capability_need` joined the scoring dimensions and `matchesStimulus`
  * moved onto `training_domain`.
  */
-export const ENGINE_VERSION = '2.2.0';
+export const ENGINE_VERSION = '2.3.0';
 
 export * from './types.ts';
 export * from './guardrails.ts';

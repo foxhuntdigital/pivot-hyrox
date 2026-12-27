@@ -237,3 +237,51 @@ describe('demand coverage (product signoff, 27 Sep 2026)', () => {
       `no template is graded load_demand 4 (found ${[...load].sort().join(', ')})`);
   });
 });
+
+/**
+ * The running coach library (data/run-coach-library.json). Every Quality run
+ * opens with a warm-up and ends with a cool-down, the first rung for a new
+ * runner is reachable by one, and the Compromised ladder has a session for
+ * each of its run distances.
+ */
+describe('running coach library', () => {
+  const byId = new Map(ALL.map(t => [t.id, t]));
+  const get = (id: string) => {
+    const t = byId.get(id);
+    assert.ok(t, `${id} is missing from the library`);
+    return t!;
+  };
+
+  test('quality runs open with a warm-up and end with a cool-down', () => {
+    for (const id of ['wo_tempo_3x6', 'wo_1k_repeat_builder', 'run_1k_repeats_01', 'run_1k_repeats_02']) {
+      const titles = get(id).blocks.map(b => b.title);
+      assert.equal(titles[0], 'Warm-up', `${id} starts with ${titles[0]}`);
+      assert.equal(titles[titles.length - 1], 'Cool-down', `${id} ends with ${titles[titles.length - 1]}`);
+      const warmup = get(id).blocks[0].exercises[0];
+      assert.ok(warmup.quantity >= 10 && warmup.quantity <= 12, `${id} warm-up is ${warmup.quantity} min`);
+    }
+  });
+
+  test('a "New to it" athlete can be given the return-to-run sessions', () => {
+    for (const id of ['wo_run_walk_rebuild', 'run_return_to_run_03']) {
+      assert.equal(get(id).technical_demand, 1, id);
+      assert.equal(get(id).load_demand, 1, id);
+    }
+    assert.equal(get('run_easy_base_03').technical_demand, 1);
+    assert.equal(get('run_easy_base_03').load_demand, 2);
+  });
+
+  test('the compromised ladder has a session for each run distance', () => {
+    for (const metres of [400, 600, 800, 1000]) {
+      const t = get(`run_compromised_${metres}`);
+      const main = t.blocks.find(b => b.block_type === 'rounds')!;
+      const [station, run] = main.exercises;
+      assert.equal(run.exercise_id, 'ex_run');
+      assert.equal(run.quantity, metres);
+      assert.equal(run.quantity_unit, 'm');
+      // The station needs no kit, so the session is open to anyone who can run.
+      assert.equal(station.exercise_id, 'ex_air_squat');
+      assert.ok(matchesStimulus(t, 'race_specific'), `${t.id} serves race-specific work`);
+    }
+  });
+});

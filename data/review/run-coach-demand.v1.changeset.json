@@ -1,0 +1,66 @@
+{
+ "meta": {
+  "source": "Running coach spec, library fixes",
+  "note": "Demand grades for the running coach library (data/run-coach-library.json). Re-importing a template clears its grade, so the four re-authored Quality sessions keep the grades they had. Run Walk Rebuild and Continuous Run Bridge 30 are regraded to 1/1 so an athlete who answers 'New to it' can be given them; Easy Run + Strides 40 to load 2, technical 1."
+ },
+ "grades": [
+  {
+   "template_id": "wo_tempo_3x6",
+   "technical_demand": 2,
+   "load_demand": 2
+  },
+  {
+   "template_id": "wo_1k_repeat_builder",
+   "technical_demand": 2,
+   "load_demand": 2
+  },
+  {
+   "template_id": "run_1k_repeats_01",
+   "technical_demand": 3,
+   "load_demand": 3
+  },
+  {
+   "template_id": "run_1k_repeats_02",
+   "technical_demand": 3,
+   "load_demand": 3
+  },
+  {
+   "template_id": "wo_run_walk_rebuild",
+   "technical_demand": 1,
+   "load_demand": 1
+  },
+  {
+   "template_id": "run_return_to_run_03",
+   "technical_demand": 1,
+   "load_demand": 1
+  },
+  {
+   "template_id": "run_easy_base_03",
+   "technical_demand": 1,
+   "load_demand": 2
+  },
+  {
+   "template_id": "run_compromised_400",
+   "technical_demand": 2,
+   "load_demand": 2
+  },
+  {
+   "template_id": "run_compromised_600",
+   "technical_demand": 2,
+   "load_demand": 2
+  },
+  {
+   "template_id": "run_compromised_800",
+   "technical_demand": 2,
+   "load_demand": 3
+  },
+  {
+   "template_id": "run_compromised_1000",
+   "technical_demand": 2,
+   "load_demand": 3
+  }
+ ],
+ "field_updates": [],
+ "prescription_edits": [],
+ "problems": []
+}
