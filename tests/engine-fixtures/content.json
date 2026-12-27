@@ -8210,8 +8210,8 @@
       "workout_role": "primary",
       "supplemental_type": null,
       "supplemental_load": null,
-      "technical_demand": 2,
-      "load_demand": 2,
+      "technical_demand": 1,
+      "load_demand": 1,
       "workout_archetype": null,
       "tags": [
         "run",
@@ -8267,155 +8267,6 @@
               "quantity": 1,
               "quantity_unit": "min",
               "intensity_note": "easy"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "wo_tempo_3x6",
-      "name": "Tempo 3x6",
-      "workout_family": "run_quality",
-      "primary_goal": "threshold",
-      "stimulus": "threshold",
-      "secondary_goal": "running_economy",
-      "estimated_minutes": 35,
-      "intensity_target": "RPE 6-7",
-      "impact_level": "medium",
-      "hyrox_specificity": 0.8,
-      "postpartum_friendly": true,
-      "requires_running": true,
-      "requires_ski": false,
-      "description": "Controlled tempo",
-      "coaching_notes": "No sprinting",
-      "training_domain": "threshold",
-      "session_type": "run",
-      "workout_role": "primary",
-      "supplemental_type": null,
-      "supplemental_load": null,
-      "technical_demand": 2,
-      "load_demand": 2,
-      "workout_archetype": null,
-      "tags": [
-        "run",
-        "threshold"
-      ],
-      "variants": [
-        {
-          "variant_code": "green",
-          "time_budget_minutes": 45,
-          "recovery_state": "good",
-          "volume_multiplier": 1,
-          "intensity_modifier": "full prescription"
-        },
-        {
-          "variant_code": "yellow",
-          "time_budget_minutes": 30,
-          "recovery_state": "okay",
-          "volume_multiplier": 0.65,
-          "intensity_modifier": "reduce rounds/sets; preserve purpose"
-        },
-        {
-          "variant_code": "red",
-          "time_budget_minutes": 10,
-          "recovery_state": "poor",
-          "volume_multiplier": 0.3,
-          "intensity_modifier": "minimum effective dose"
-        }
-      ],
-      "blocks": [
-        {
-          "id": "wo_tempo_3x6_b1",
-          "block_order": 1,
-          "block_type": "rounds",
-          "title": "Main",
-          "instructions": "Controlled tempo",
-          "rounds": 3,
-          "duration_minutes": null,
-          "rest_seconds": null,
-          "exercises": [
-            {
-              "exercise_id": "ex_run",
-              "sequence_order": 1,
-              "prescription_type": "duration",
-              "quantity": 6,
-              "quantity_unit": "min",
-              "intensity_note": "RPE 6-7"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "wo_1k_repeat_builder",
-      "name": "1K Repeat Builder",
-      "workout_family": "run_quality",
-      "primary_goal": "race_specific",
-      "stimulus": "race_pace",
-      "secondary_goal": "threshold",
-      "estimated_minutes": 42,
-      "intensity_target": "RPE 6-7",
-      "impact_level": "medium",
-      "hyrox_specificity": 0.9,
-      "postpartum_friendly": true,
-      "requires_running": true,
-      "requires_ski": false,
-      "description": "1 km repeats",
-      "coaching_notes": "Repeatable pace",
-      "training_domain": "hybrid",
-      "session_type": "run",
-      "workout_role": "primary",
-      "supplemental_type": null,
-      "supplemental_load": null,
-      "technical_demand": 2,
-      "load_demand": 2,
-      "workout_archetype": null,
-      "tags": [
-        "run",
-        "race_pace",
-        "hyrox"
-      ],
-      "variants": [
-        {
-          "variant_code": "green",
-          "time_budget_minutes": 45,
-          "recovery_state": "good",
-          "volume_multiplier": 1,
-          "intensity_modifier": "full prescription"
-        },
-        {
-          "variant_code": "yellow",
-          "time_budget_minutes": 30,
-          "recovery_state": "okay",
-          "volume_multiplier": 0.65,
-          "intensity_modifier": "reduce rounds/sets; preserve purpose"
-        },
-        {
-          "variant_code": "red",
-          "time_budget_minutes": 12,
-          "recovery_state": "poor",
-          "volume_multiplier": 0.3,
-          "intensity_modifier": "minimum effective dose"
-        }
-      ],
-      "blocks": [
-        {
-          "id": "wo_1k_repeat_builder_b1",
-          "block_order": 1,
-          "block_type": "rounds",
-          "title": "Main",
-          "instructions": "1 km repeats",
-          "rounds": 4,
-          "duration_minutes": null,
-          "rest_seconds": null,
-          "exercises": [
-            {
-              "exercise_id": "ex_run",
-              "sequence_order": 1,
-              "prescription_type": "distance",
-              "quantity": 1000,
-              "quantity_unit": "m",
-              "intensity_note": "RPE 6-7"
             }
           ]
         }
@@ -12759,97 +12610,6 @@
       ]
     },
     {
-      "id": "run_1k_repeats_01",
-      "name": "HYROX 4x1K",
-      "workout_family": "one_k",
-      "primary_goal": "race_specific",
-      "stimulus": "hyrox_run_pacing",
-      "secondary_goal": null,
-      "estimated_minutes": 40,
-      "intensity_target": "RPE 6-7",
-      "impact_level": "medium",
-      "hyrox_specificity": 0.92,
-      "postpartum_friendly": true,
-      "requires_running": true,
-      "requires_ski": false,
-      "description": null,
-      "coaching_notes": null,
-      "training_domain": "hybrid",
-      "session_type": "run",
-      "workout_role": "primary",
-      "supplemental_type": null,
-      "supplemental_load": null,
-      "technical_demand": 3,
-      "load_demand": 3,
-      "workout_archetype": null,
-      "tags": [],
-      "variants": [
-        {
-          "variant_code": "green",
-          "time_budget_minutes": 40,
-          "recovery_state": "good",
-          "volume_multiplier": 1,
-          "intensity_modifier": "full prescription"
-        },
-        {
-          "variant_code": "yellow",
-          "time_budget_minutes": 26,
-          "recovery_state": "okay",
-          "volume_multiplier": 0.65,
-          "intensity_modifier": "preserve the primary stimulus; reduce accessory volume first"
-        },
-        {
-          "variant_code": "red",
-          "time_budget_minutes": 12,
-          "recovery_state": "poor",
-          "volume_multiplier": 0.3,
-          "intensity_modifier": "minimum effective dose; no intensity compensation"
-        }
-      ],
-      "blocks": [
-        {
-          "id": "run_1k_repeats_01_b1",
-          "block_order": 1,
-          "block_type": "rounds",
-          "title": "Main",
-          "instructions": "Equal-quality repeats",
-          "rounds": 4,
-          "duration_minutes": null,
-          "rest_seconds": null,
-          "exercises": [
-            {
-              "exercise_id": "ex_run",
-              "sequence_order": 1,
-              "prescription_type": "distance",
-              "quantity": 1000,
-              "quantity_unit": "m",
-              "intensity_note": "at controlled goal-HYROX run effort"
-            }
-          ]
-        },
-        {
-          "id": "run_1k_repeats_01_b2",
-          "block_order": 2,
-          "block_type": "continuous",
-          "title": "Main",
-          "instructions": "Hold a repeatable effort",
-          "rounds": null,
-          "duration_minutes": 2,
-          "rest_seconds": null,
-          "exercises": [
-            {
-              "exercise_id": "ex_incline_walk",
-              "sequence_order": 1,
-              "prescription_type": "duration",
-              "quantity": 2,
-              "quantity_unit": "min",
-              "intensity_note": "easy jog/walk"
-            }
-          ]
-        }
-      ]
-    },
-    {
       "id": "run_micro_run_01",
       "name": "Micro Easy 12",
       "workout_family": "micro",
@@ -13148,77 +12908,6 @@
               "quantity": 3000,
               "quantity_unit": "m",
               "intensity_note": "gradually faster no sprint"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "run_1k_repeats_02",
-      "name": "HYROX 6x1K",
-      "workout_family": "one_k",
-      "primary_goal": "race_specific",
-      "stimulus": "hyrox_run_pacing",
-      "secondary_goal": null,
-      "estimated_minutes": 55,
-      "intensity_target": "RPE 6-7",
-      "impact_level": "medium",
-      "hyrox_specificity": 0.92,
-      "postpartum_friendly": true,
-      "requires_running": true,
-      "requires_ski": false,
-      "description": null,
-      "coaching_notes": null,
-      "training_domain": "hybrid",
-      "session_type": "run",
-      "workout_role": "primary",
-      "supplemental_type": null,
-      "supplemental_load": null,
-      "technical_demand": 3,
-      "load_demand": 3,
-      "workout_archetype": null,
-      "tags": [],
-      "variants": [
-        {
-          "variant_code": "green",
-          "time_budget_minutes": 55,
-          "recovery_state": "good",
-          "volume_multiplier": 1,
-          "intensity_modifier": "full prescription"
-        },
-        {
-          "variant_code": "yellow",
-          "time_budget_minutes": 36,
-          "recovery_state": "okay",
-          "volume_multiplier": 0.65,
-          "intensity_modifier": "preserve the primary stimulus; reduce accessory volume first"
-        },
-        {
-          "variant_code": "red",
-          "time_budget_minutes": 17,
-          "recovery_state": "poor",
-          "volume_multiplier": 0.3,
-          "intensity_modifier": "minimum effective dose; no intensity compensation"
-        }
-      ],
-      "blocks": [
-        {
-          "id": "run_1k_repeats_02_b1",
-          "block_order": 1,
-          "block_type": "rounds",
-          "title": "Main",
-          "instructions": null,
-          "rounds": 6,
-          "duration_minutes": null,
-          "rest_seconds": 105,
-          "exercises": [
-            {
-              "exercise_id": "ex_run",
-              "sequence_order": 1,
-              "prescription_type": "distance",
-              "quantity": 1000,
-              "quantity_unit": "m",
-              "intensity_note": "repeatable HYROX effort"
             }
           ]
         }
@@ -14379,8 +14068,8 @@
       "workout_role": "primary",
       "supplemental_type": null,
       "supplemental_load": null,
-      "technical_demand": 3,
-      "load_demand": 3,
+      "technical_demand": 1,
+      "load_demand": 1,
       "workout_archetype": null,
       "tags": [],
       "variants": [
@@ -23218,8 +22907,8 @@
       "workout_role": "primary",
       "supplemental_type": null,
       "supplemental_load": null,
-      "technical_demand": 3,
-      "load_demand": 3,
+      "technical_demand": 1,
+      "load_demand": 2,
       "workout_archetype": null,
       "tags": [],
       "variants": [
@@ -44250,6 +43939,933 @@
               "quantity": 30,
               "quantity_unit": "m",
               "intensity_note": "RPE 8-9"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wo_tempo_3x6",
+      "name": "Tempo 3x6",
+      "workout_family": "run_quality",
+      "primary_goal": "threshold",
+      "stimulus": "threshold",
+      "secondary_goal": "running_economy",
+      "estimated_minutes": 39,
+      "intensity_target": "RPE 6-7",
+      "impact_level": "medium",
+      "hyrox_specificity": 0.8,
+      "postpartum_friendly": true,
+      "requires_running": true,
+      "requires_ski": false,
+      "description": "Controlled tempo",
+      "coaching_notes": "No sprinting. Comfortably hard: you could speak in short sentences.",
+      "training_domain": "threshold",
+      "session_type": "run",
+      "workout_role": "primary",
+      "supplemental_type": null,
+      "supplemental_load": null,
+      "technical_demand": 2,
+      "load_demand": 2,
+      "workout_archetype": null,
+      "tags": [
+        "run",
+        "threshold"
+      ],
+      "variants": [
+        {
+          "variant_code": "green",
+          "time_budget_minutes": 39,
+          "recovery_state": "good",
+          "volume_multiplier": 1,
+          "intensity_modifier": "full prescription"
+        },
+        {
+          "variant_code": "yellow",
+          "time_budget_minutes": 25,
+          "recovery_state": "okay",
+          "volume_multiplier": 0.65,
+          "intensity_modifier": "keep the warm-up short and drop one rep before shortening rest"
+        },
+        {
+          "variant_code": "red",
+          "time_budget_minutes": 12,
+          "recovery_state": "poor",
+          "volume_multiplier": 0.3,
+          "intensity_modifier": "two reps at the same effort, with a short warm-up"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "wo_tempo_3x6_b1",
+          "block_order": 1,
+          "block_type": "continuous",
+          "title": "Warm-up",
+          "instructions": "Easy running, building to steady. Add 4 short pickups in the last 3 minutes.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 12,
+              "quantity_unit": "min",
+              "intensity_note": "easy, RPE 3"
+            }
+          ]
+        },
+        {
+          "id": "wo_tempo_3x6_b2",
+          "block_order": 2,
+          "block_type": "rounds",
+          "title": "Main",
+          "instructions": "Controlled tempo. Jog easy for 2 minutes between reps.",
+          "rounds": 3,
+          "duration_minutes": null,
+          "rest_seconds": 120,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 6,
+              "quantity_unit": "min",
+              "intensity_note": "RPE 6-7"
+            }
+          ]
+        },
+        {
+          "id": "wo_tempo_3x6_b3",
+          "block_order": 3,
+          "block_type": "continuous",
+          "title": "Cool-down",
+          "instructions": "Easy running or walking.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 5,
+              "quantity_unit": "min",
+              "intensity_note": "easy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wo_1k_repeat_builder",
+      "name": "1K Repeat Builder",
+      "workout_family": "run_quality",
+      "primary_goal": "race_specific",
+      "stimulus": "race_pace",
+      "secondary_goal": "threshold",
+      "estimated_minutes": 43,
+      "intensity_target": "RPE 6-7",
+      "impact_level": "medium",
+      "hyrox_specificity": 0.9,
+      "postpartum_friendly": true,
+      "requires_running": true,
+      "requires_ski": false,
+      "description": "1 km repeats",
+      "coaching_notes": "Repeatable pace. The last rep matches the first.",
+      "training_domain": "hybrid",
+      "session_type": "run",
+      "workout_role": "primary",
+      "supplemental_type": null,
+      "supplemental_load": null,
+      "technical_demand": 2,
+      "load_demand": 2,
+      "workout_archetype": null,
+      "tags": [
+        "run",
+        "race_pace",
+        "hyrox"
+      ],
+      "variants": [
+        {
+          "variant_code": "green",
+          "time_budget_minutes": 43,
+          "recovery_state": "good",
+          "volume_multiplier": 1,
+          "intensity_modifier": "full prescription"
+        },
+        {
+          "variant_code": "yellow",
+          "time_budget_minutes": 28,
+          "recovery_state": "okay",
+          "volume_multiplier": 0.65,
+          "intensity_modifier": "keep the warm-up short and drop one rep before shortening rest"
+        },
+        {
+          "variant_code": "red",
+          "time_budget_minutes": 13,
+          "recovery_state": "poor",
+          "volume_multiplier": 0.3,
+          "intensity_modifier": "two reps at the same effort, with a short warm-up"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "wo_1k_repeat_builder_b1",
+          "block_order": 1,
+          "block_type": "continuous",
+          "title": "Warm-up",
+          "instructions": "Easy running, building to steady. Add 4 short pickups in the last 3 minutes.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 12,
+              "quantity_unit": "min",
+              "intensity_note": "easy, RPE 3"
+            }
+          ]
+        },
+        {
+          "id": "wo_1k_repeat_builder_b2",
+          "block_order": 2,
+          "block_type": "rounds",
+          "title": "Main",
+          "instructions": "1 km repeats. Jog or walk easy for 2 minutes between reps.",
+          "rounds": 4,
+          "duration_minutes": null,
+          "rest_seconds": 120,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "distance",
+              "quantity": 1000,
+              "quantity_unit": "m",
+              "intensity_note": "RPE 6-7"
+            }
+          ]
+        },
+        {
+          "id": "wo_1k_repeat_builder_b3",
+          "block_order": 3,
+          "block_type": "continuous",
+          "title": "Cool-down",
+          "instructions": "Easy running or walking.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 5,
+              "quantity_unit": "min",
+              "intensity_note": "easy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run_1k_repeats_01",
+      "name": "HYROX 4x1K",
+      "workout_family": "one_k",
+      "primary_goal": "race_specific",
+      "stimulus": "hyrox_run_pacing",
+      "secondary_goal": null,
+      "estimated_minutes": 43,
+      "intensity_target": "RPE 6-7",
+      "impact_level": "medium",
+      "hyrox_specificity": 0.92,
+      "postpartum_friendly": true,
+      "requires_running": true,
+      "requires_ski": false,
+      "description": null,
+      "coaching_notes": null,
+      "training_domain": "hybrid",
+      "session_type": "run",
+      "workout_role": "primary",
+      "supplemental_type": null,
+      "supplemental_load": null,
+      "technical_demand": 3,
+      "load_demand": 3,
+      "workout_archetype": null,
+      "tags": [],
+      "variants": [
+        {
+          "variant_code": "green",
+          "time_budget_minutes": 43,
+          "recovery_state": "good",
+          "volume_multiplier": 1,
+          "intensity_modifier": "full prescription"
+        },
+        {
+          "variant_code": "yellow",
+          "time_budget_minutes": 28,
+          "recovery_state": "okay",
+          "volume_multiplier": 0.65,
+          "intensity_modifier": "keep the warm-up short and drop one rep before shortening rest"
+        },
+        {
+          "variant_code": "red",
+          "time_budget_minutes": 13,
+          "recovery_state": "poor",
+          "volume_multiplier": 0.3,
+          "intensity_modifier": "two reps at the same effort, with a short warm-up"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "run_1k_repeats_01_b1",
+          "block_order": 1,
+          "block_type": "continuous",
+          "title": "Warm-up",
+          "instructions": "Easy running, building to steady. Add 4 short pickups in the last 3 minutes.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 12,
+              "quantity_unit": "min",
+              "intensity_note": "easy, RPE 3"
+            }
+          ]
+        },
+        {
+          "id": "run_1k_repeats_01_b2",
+          "block_order": 2,
+          "block_type": "rounds",
+          "title": "Main",
+          "instructions": "Equal-quality repeats. 2 minutes easy jog or walk between reps.",
+          "rounds": 4,
+          "duration_minutes": null,
+          "rest_seconds": 120,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "distance",
+              "quantity": 1000,
+              "quantity_unit": "m",
+              "intensity_note": "at controlled goal-HYROX run effort"
+            }
+          ]
+        },
+        {
+          "id": "run_1k_repeats_01_b3",
+          "block_order": 3,
+          "block_type": "continuous",
+          "title": "Cool-down",
+          "instructions": "Easy running or walking.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 5,
+              "quantity_unit": "min",
+              "intensity_note": "easy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run_1k_repeats_02",
+      "name": "HYROX 6x1K",
+      "workout_family": "one_k",
+      "primary_goal": "race_specific",
+      "stimulus": "hyrox_run_pacing",
+      "secondary_goal": null,
+      "estimated_minutes": 56,
+      "intensity_target": "RPE 6-7",
+      "impact_level": "medium",
+      "hyrox_specificity": 0.92,
+      "postpartum_friendly": true,
+      "requires_running": true,
+      "requires_ski": false,
+      "description": null,
+      "coaching_notes": null,
+      "training_domain": "hybrid",
+      "session_type": "run",
+      "workout_role": "primary",
+      "supplemental_type": null,
+      "supplemental_load": null,
+      "technical_demand": 3,
+      "load_demand": 3,
+      "workout_archetype": null,
+      "tags": [],
+      "variants": [
+        {
+          "variant_code": "green",
+          "time_budget_minutes": 56,
+          "recovery_state": "good",
+          "volume_multiplier": 1,
+          "intensity_modifier": "full prescription"
+        },
+        {
+          "variant_code": "yellow",
+          "time_budget_minutes": 36,
+          "recovery_state": "okay",
+          "volume_multiplier": 0.65,
+          "intensity_modifier": "keep the warm-up short and drop one rep before shortening rest"
+        },
+        {
+          "variant_code": "red",
+          "time_budget_minutes": 17,
+          "recovery_state": "poor",
+          "volume_multiplier": 0.3,
+          "intensity_modifier": "two reps at the same effort, with a short warm-up"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "run_1k_repeats_02_b1",
+          "block_order": 1,
+          "block_type": "continuous",
+          "title": "Warm-up",
+          "instructions": "Easy running, building to steady. Add 4 short pickups in the last 3 minutes.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 12,
+              "quantity_unit": "min",
+              "intensity_note": "easy, RPE 3"
+            }
+          ]
+        },
+        {
+          "id": "run_1k_repeats_02_b2",
+          "block_order": 2,
+          "block_type": "rounds",
+          "title": "Main",
+          "instructions": "Hold a repeatable effort. 90 seconds to 2 minutes easy between reps.",
+          "rounds": 6,
+          "duration_minutes": null,
+          "rest_seconds": 105,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "distance",
+              "quantity": 1000,
+              "quantity_unit": "m",
+              "intensity_note": "repeatable HYROX effort"
+            }
+          ]
+        },
+        {
+          "id": "run_1k_repeats_02_b3",
+          "block_order": 3,
+          "block_type": "continuous",
+          "title": "Cool-down",
+          "instructions": "Easy running or walking.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 5,
+              "quantity_unit": "min",
+              "intensity_note": "easy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run_compromised_400",
+      "name": "Station + 400 m Repeats",
+      "workout_family": "compromised",
+      "primary_goal": "race_specific",
+      "stimulus": "compromised_running",
+      "secondary_goal": "race_pacing",
+      "estimated_minutes": 28,
+      "intensity_target": "RPE 5-7",
+      "impact_level": "medium",
+      "hyrox_specificity": 0.9,
+      "postpartum_friendly": true,
+      "requires_running": true,
+      "requires_ski": false,
+      "description": "Station work, then 400 m of running on tired legs.",
+      "coaching_notes": "Go straight from the station into the run. Settle into race effort within the first 200 m rather than sprinting out.",
+      "training_domain": "hybrid",
+      "session_type": "run",
+      "workout_role": "primary",
+      "supplemental_type": null,
+      "supplemental_load": null,
+      "technical_demand": 2,
+      "load_demand": 2,
+      "workout_archetype": null,
+      "tags": [],
+      "variants": [
+        {
+          "variant_code": "green",
+          "time_budget_minutes": 28,
+          "recovery_state": "good",
+          "volume_multiplier": 1,
+          "intensity_modifier": "full prescription"
+        },
+        {
+          "variant_code": "yellow",
+          "time_budget_minutes": 18,
+          "recovery_state": "okay",
+          "volume_multiplier": 0.65,
+          "intensity_modifier": "keep the warm-up short and drop one rep before shortening rest"
+        },
+        {
+          "variant_code": "red",
+          "time_budget_minutes": 8,
+          "recovery_state": "poor",
+          "volume_multiplier": 0.3,
+          "intensity_modifier": "two reps at the same effort, with a short warm-up"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "run_compromised_400_b1",
+          "block_order": 1,
+          "block_type": "continuous",
+          "title": "Warm-up",
+          "instructions": "Easy running, building to steady.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 10,
+              "quantity_unit": "min",
+              "intensity_note": "easy, RPE 3"
+            }
+          ]
+        },
+        {
+          "id": "run_compromised_400_b2",
+          "block_order": 2,
+          "block_type": "rounds",
+          "title": "Main",
+          "instructions": "Each round: the station, then run 400 m straight away. Walk 60 seconds between rounds.",
+          "rounds": 3,
+          "duration_minutes": null,
+          "rest_seconds": 60,
+          "exercises": [
+            {
+              "exercise_id": "ex_air_squat",
+              "sequence_order": 1,
+              "prescription_type": "reps",
+              "quantity": 15,
+              "quantity_unit": "reps",
+              "intensity_note": "station, steady"
+            },
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 2,
+              "prescription_type": "distance",
+              "quantity": 400,
+              "quantity_unit": "m",
+              "intensity_note": "RPE 5-7, on tired legs"
+            }
+          ]
+        },
+        {
+          "id": "run_compromised_400_b3",
+          "block_order": 3,
+          "block_type": "continuous",
+          "title": "Cool-down",
+          "instructions": "Easy running or walking.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 5,
+              "quantity_unit": "min",
+              "intensity_note": "easy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run_compromised_600",
+      "name": "Station + 600 m Repeats",
+      "workout_family": "compromised",
+      "primary_goal": "race_specific",
+      "stimulus": "compromised_running",
+      "secondary_goal": "race_pacing",
+      "estimated_minutes": 32,
+      "intensity_target": "RPE 5-7",
+      "impact_level": "medium",
+      "hyrox_specificity": 0.9,
+      "postpartum_friendly": true,
+      "requires_running": true,
+      "requires_ski": false,
+      "description": "Station work, then 600 m of running on tired legs.",
+      "coaching_notes": "Go straight from the station into the run. Settle into race effort within the first 200 m rather than sprinting out.",
+      "training_domain": "hybrid",
+      "session_type": "run",
+      "workout_role": "primary",
+      "supplemental_type": null,
+      "supplemental_load": null,
+      "technical_demand": 2,
+      "load_demand": 2,
+      "workout_archetype": null,
+      "tags": [],
+      "variants": [
+        {
+          "variant_code": "green",
+          "time_budget_minutes": 32,
+          "recovery_state": "good",
+          "volume_multiplier": 1,
+          "intensity_modifier": "full prescription"
+        },
+        {
+          "variant_code": "yellow",
+          "time_budget_minutes": 21,
+          "recovery_state": "okay",
+          "volume_multiplier": 0.65,
+          "intensity_modifier": "keep the warm-up short and drop one rep before shortening rest"
+        },
+        {
+          "variant_code": "red",
+          "time_budget_minutes": 10,
+          "recovery_state": "poor",
+          "volume_multiplier": 0.3,
+          "intensity_modifier": "two reps at the same effort, with a short warm-up"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "run_compromised_600_b1",
+          "block_order": 1,
+          "block_type": "continuous",
+          "title": "Warm-up",
+          "instructions": "Easy running, building to steady.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 10,
+              "quantity_unit": "min",
+              "intensity_note": "easy, RPE 3"
+            }
+          ]
+        },
+        {
+          "id": "run_compromised_600_b2",
+          "block_order": 2,
+          "block_type": "rounds",
+          "title": "Main",
+          "instructions": "Each round: the station, then run 600 m straight away. Walk 60 seconds between rounds.",
+          "rounds": 3,
+          "duration_minutes": null,
+          "rest_seconds": 60,
+          "exercises": [
+            {
+              "exercise_id": "ex_air_squat",
+              "sequence_order": 1,
+              "prescription_type": "reps",
+              "quantity": 15,
+              "quantity_unit": "reps",
+              "intensity_note": "station, steady"
+            },
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 2,
+              "prescription_type": "distance",
+              "quantity": 600,
+              "quantity_unit": "m",
+              "intensity_note": "RPE 5-7, on tired legs"
+            }
+          ]
+        },
+        {
+          "id": "run_compromised_600_b3",
+          "block_order": 3,
+          "block_type": "continuous",
+          "title": "Cool-down",
+          "instructions": "Easy running or walking.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 5,
+              "quantity_unit": "min",
+              "intensity_note": "easy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run_compromised_800",
+      "name": "Station + 800 m Repeats",
+      "workout_family": "compromised",
+      "primary_goal": "race_specific",
+      "stimulus": "compromised_running",
+      "secondary_goal": "race_pacing",
+      "estimated_minutes": 42,
+      "intensity_target": "RPE 5-7",
+      "impact_level": "medium",
+      "hyrox_specificity": 0.9,
+      "postpartum_friendly": true,
+      "requires_running": true,
+      "requires_ski": false,
+      "description": "Station work, then 800 m of running on tired legs.",
+      "coaching_notes": "Go straight from the station into the run. Settle into race effort within the first 200 m rather than sprinting out.",
+      "training_domain": "hybrid",
+      "session_type": "run",
+      "workout_role": "primary",
+      "supplemental_type": null,
+      "supplemental_load": null,
+      "technical_demand": 2,
+      "load_demand": 3,
+      "workout_archetype": null,
+      "tags": [],
+      "variants": [
+        {
+          "variant_code": "green",
+          "time_budget_minutes": 42,
+          "recovery_state": "good",
+          "volume_multiplier": 1,
+          "intensity_modifier": "full prescription"
+        },
+        {
+          "variant_code": "yellow",
+          "time_budget_minutes": 27,
+          "recovery_state": "okay",
+          "volume_multiplier": 0.65,
+          "intensity_modifier": "keep the warm-up short and drop one rep before shortening rest"
+        },
+        {
+          "variant_code": "red",
+          "time_budget_minutes": 13,
+          "recovery_state": "poor",
+          "volume_multiplier": 0.3,
+          "intensity_modifier": "two reps at the same effort, with a short warm-up"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "run_compromised_800_b1",
+          "block_order": 1,
+          "block_type": "continuous",
+          "title": "Warm-up",
+          "instructions": "Easy running, building to steady.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 10,
+              "quantity_unit": "min",
+              "intensity_note": "easy, RPE 3"
+            }
+          ]
+        },
+        {
+          "id": "run_compromised_800_b2",
+          "block_order": 2,
+          "block_type": "rounds",
+          "title": "Main",
+          "instructions": "Each round: the station, then run 800 m straight away. Walk 60 seconds between rounds.",
+          "rounds": 4,
+          "duration_minutes": null,
+          "rest_seconds": 60,
+          "exercises": [
+            {
+              "exercise_id": "ex_air_squat",
+              "sequence_order": 1,
+              "prescription_type": "reps",
+              "quantity": 15,
+              "quantity_unit": "reps",
+              "intensity_note": "station, steady"
+            },
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 2,
+              "prescription_type": "distance",
+              "quantity": 800,
+              "quantity_unit": "m",
+              "intensity_note": "RPE 5-7, on tired legs"
+            }
+          ]
+        },
+        {
+          "id": "run_compromised_800_b3",
+          "block_order": 3,
+          "block_type": "continuous",
+          "title": "Cool-down",
+          "instructions": "Easy running or walking.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 5,
+              "quantity_unit": "min",
+              "intensity_note": "easy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run_compromised_1000",
+      "name": "Station + 1K Repeats",
+      "workout_family": "compromised",
+      "primary_goal": "race_specific",
+      "stimulus": "compromised_running",
+      "secondary_goal": "race_pacing",
+      "estimated_minutes": 48,
+      "intensity_target": "RPE 5-7",
+      "impact_level": "medium",
+      "hyrox_specificity": 0.9,
+      "postpartum_friendly": true,
+      "requires_running": true,
+      "requires_ski": false,
+      "description": "Station work, then 1K of running on tired legs.",
+      "coaching_notes": "Go straight from the station into the run. Settle into race effort within the first 200 m rather than sprinting out.",
+      "training_domain": "hybrid",
+      "session_type": "run",
+      "workout_role": "primary",
+      "supplemental_type": null,
+      "supplemental_load": null,
+      "technical_demand": 2,
+      "load_demand": 3,
+      "workout_archetype": null,
+      "tags": [],
+      "variants": [
+        {
+          "variant_code": "green",
+          "time_budget_minutes": 48,
+          "recovery_state": "good",
+          "volume_multiplier": 1,
+          "intensity_modifier": "full prescription"
+        },
+        {
+          "variant_code": "yellow",
+          "time_budget_minutes": 31,
+          "recovery_state": "okay",
+          "volume_multiplier": 0.65,
+          "intensity_modifier": "keep the warm-up short and drop one rep before shortening rest"
+        },
+        {
+          "variant_code": "red",
+          "time_budget_minutes": 14,
+          "recovery_state": "poor",
+          "volume_multiplier": 0.3,
+          "intensity_modifier": "two reps at the same effort, with a short warm-up"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "run_compromised_1000_b1",
+          "block_order": 1,
+          "block_type": "continuous",
+          "title": "Warm-up",
+          "instructions": "Easy running, building to steady.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 10,
+              "quantity_unit": "min",
+              "intensity_note": "easy, RPE 3"
+            }
+          ]
+        },
+        {
+          "id": "run_compromised_1000_b2",
+          "block_order": 2,
+          "block_type": "rounds",
+          "title": "Main",
+          "instructions": "Each round: the station, then run 1K straight away. Walk 60 seconds between rounds.",
+          "rounds": 4,
+          "duration_minutes": null,
+          "rest_seconds": 60,
+          "exercises": [
+            {
+              "exercise_id": "ex_air_squat",
+              "sequence_order": 1,
+              "prescription_type": "reps",
+              "quantity": 15,
+              "quantity_unit": "reps",
+              "intensity_note": "station, steady"
+            },
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 2,
+              "prescription_type": "distance",
+              "quantity": 1000,
+              "quantity_unit": "m",
+              "intensity_note": "RPE 5-7, on tired legs"
+            }
+          ]
+        },
+        {
+          "id": "run_compromised_1000_b3",
+          "block_order": 3,
+          "block_type": "continuous",
+          "title": "Cool-down",
+          "instructions": "Easy running or walking.",
+          "rounds": null,
+          "duration_minutes": null,
+          "rest_seconds": null,
+          "exercises": [
+            {
+              "exercise_id": "ex_run",
+              "sequence_order": 1,
+              "prescription_type": "duration",
+              "quantity": 5,
+              "quantity_unit": "min",
+              "intensity_note": "easy"
             }
           ]
         }

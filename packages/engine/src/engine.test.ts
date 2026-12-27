@@ -14,6 +14,7 @@ import { computeReadiness } from './readiness.ts';
 import {
   effectiveRecovery, hasSevereSymptom, variantMinutes, resolveEquipment,
   recoveryFromEnergy, INTENSITY_CEILING, templateIntensity,
+  checkEligibility, phaseAllowsFamily, TAPER_FAMILIES,
 } from './guardrails.ts';
 import { transformBlocks, preservesPrimaryStimulus, blockRole } from './transform.ts';
 import { intensityCost, stimulusUrgency, recoveryFit } from './rank.ts';
@@ -233,10 +234,44 @@ describe('Hard guardrails (PRD §9.4)', () => {
   test('taper overrides generic progression', () => {
     const d = recommend(baseInput({ phase_type: 'taper', days_to_race: 5 }), EXERCISES);
     if (d.kind === 'session') {
-      assert.ok(['recovery', 'micro', 'run_quality', 'ski_quality'].includes(d.template.workout_family),
+      assert.ok((TAPER_FAMILIES as readonly string[]).includes(d.template.workout_family),
         `taper must not prescribe ${d.template.workout_family}`);
       assert.ok(d.reason_codes.includes('TAPER_OVERRIDE'));
     }
+  });
+
+  describe('phase family rules', () => {
+    const exerciseIndex = new Map(EXERCISES.map(e =>
+      [e.id, { equipment: e.equipment, impact_level: e.impact_level }]));
+    const taperRuns = TEMPLATES.filter(t => t.workout_family === 'taper');
+    const eligibleIn = (t: WorkoutTemplate, phase_type: EngineInput['phase_type']) =>
+      checkEligibility(t, baseInput({ phase_type }), exerciseIndex, 'good').eligible;
+
+    test('the library has taper runs to plan', () => {
+      assert.ok(taperRuns.length >= 3, 'Sharpen 4x400, Race Week 3x1K and Pre-Race Primer 20');
+    });
+
+    test('taper and race week can plan the taper runs', () => {
+      for (const t of taperRuns) {
+        assert.ok(eligibleIn(t, 'taper'), `${t.name} in taper`);
+        assert.ok(eligibleIn(t, 'race'), `${t.name} in race week`);
+      }
+    });
+
+    test('no other phase can plan a taper run', () => {
+      for (const phase of ['foundation', 'build', 'specific', 'peak'] as const) {
+        for (const t of taperRuns) {
+          assert.ok(!eligibleIn(t, phase), `${t.name} must not be plannable in ${phase}`);
+        }
+      }
+    });
+
+    test('race week refuses simulations and benchmarks', () => {
+      assert.ok(!phaseAllowsFamily('race', 'simulation'));
+      assert.ok(!phaseAllowsFamily('race', 'benchmark'));
+      assert.ok(phaseAllowsFamily('race', 'recovery'));
+      assert.ok(phaseAllowsFamily('build', 'simulation'));
+    });
   });
 
   test('an urgent stimulus cannot outvote the intensity ceiling', () => {
